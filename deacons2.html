@@ -1038,6 +1038,16 @@
           </div>
         </div>
 
+        <div id="panel-admin-live-activity" class="tab-panel">
+          <div class="card">
+            <div class="card-header">
+              <div class="card-title"><i class="fa-solid fa-satellite-dish"></i> النشاط المباشر للمستخدمين</div>
+              <button type="button" class="btn-secondary" onclick="refreshLiveActivity()"><i class="fa-solid fa-rotate"></i> تحديث</button>
+            </div>
+            <div id="live-activity-box"></div>
+          </div>
+        </div>
+
         <div id="panel-admin-liturgies" class="tab-panel">
           <div class="card">
             <div class="card-header">
@@ -2019,6 +2029,7 @@
           { id: 'admin-chorus-stats', icon: 'fa-chart-pie', label: '📊 إحصائيات كل خورس', badge: 'مستقل', badgeClass: 'gold' },
           { id: 'admin-notifs', icon: 'fa-chart-line', label: '📊 إحصائيات العامة', badge: null },
           { id: 'admin-users-view', icon: 'fa-users-viewfinder', label: '👥 دليل ومراقبة المستخدمين', badge: onlineCount > 0 ? `${onlineCount} متصل` : null, badgeClass: 'green' },
+          { id: 'admin-live-activity', icon: 'fa-satellite-dish', label: '📡 النشاط المباشر', badge: null },
           { id: 'admin-liturgy-org', icon: 'fa-sitemap', label: '⛪ تنظيم القداس والتكليفات', badge: null },
           { id: 'admin-apologies', icon: 'fa-hands-praying', label: '🙏 اعتذارات الخورسات', badge: approvedApologiesCount > 0 ? `${approvedApologiesCount} معتمد` : null, badgeClass: 'green' },
           { id: 'admin-broadcast-notifs', icon: 'fa-bullhorn', label: '🔔 بث التنبيهات والإشعارات', badge: notifsCount > 0 ? `${notifsCount}` : null, badgeClass: 'red' },
@@ -4065,7 +4076,7 @@
     function saveAppData() {
       try {
         const snap = Object.assign({}, appData, { currentUser: null });
-        snap._sessionPhone = appData.currentUser ? appData.currentUser.phone : null;
+        snap._sessionPhone = window.__impBy || (appData.currentUser ? appData.currentUser.phone : null);
         localStorage.setItem(STORAGE_KEY, JSON.stringify({ v: 1, savedAt: Date.now(), data: snap }));
       } catch (e) { /* التخزين غير متاح أو ممتلئ */ }
     }
@@ -4074,7 +4085,7 @@
       const session = clean._sessionPhone;
       delete clean._sessionPhone; delete clean.currentUser;
       Object.keys(clean).forEach(k => { appData[k] = clean[k]; });
-      ['choruses', 'liturgies', 'hymns', 'meetings', 'apologies', 'notifications', 'attendanceHistory'].forEach(k => { if (!Array.isArray(appData[k])) appData[k] = []; });
+      ['choruses', 'liturgies', 'hymns', 'meetings', 'apologies', 'notifications', 'attendanceHistory', 'auditLog'].forEach(k => { if (!Array.isArray(appData[k])) appData[k] = []; });
       ['registeredUsers', 'userHymnProgress', 'liturgyOrgPlans', 'chorusLocations', 'appMeta'].forEach(k => { if (!appData[k] || typeof appData[k] !== 'object') appData[k] = {}; });
       Object.values(appData.registeredUsers).forEach(u => { u.isOnline = false; });
       return session;
@@ -4280,7 +4291,7 @@
 
     // ===== المزامنة السحابية (Firebase Realtime Database - REST) =====
     const CLOUD_CFG_KEY = 'niangelos_cloud_cfg', CLOUD_BASE_KEY = 'niangelos_cloud_base_v1';
-    const CLOUD_ARRAYS = ['liturgies', 'hymns', 'meetings', 'apologies', 'notifications', 'attendanceHistory'];
+    const CLOUD_ARRAYS = ['liturgies', 'hymns', 'meetings', 'apologies', 'notifications', 'attendanceHistory', 'auditLog'];
     const CLOUD_OBJECTS = ['registeredUsers', 'userHymnProgress', 'liturgyOrgPlans', 'chorusLocations', 'appMeta'];
     const cloud = { cfg: null, busy: false, pending: false, es: null, status: 'off', lastOk: '', lastSnap: '', timers: [] };
 
@@ -4418,20 +4429,31 @@
       }
     }
 
+    const presTime = v => (v && typeof v === 'object') ? v.t : v;
+    const presOnline = v => !!v && !(typeof v === 'object' && v.off) && !!presTime(v) && (Date.now() - presTime(v) < 150000);
+    const presenceMe = () => window.__impBy || (appData.currentUser && appData.currentUser.phone) || null;
+    function presencePayload(off) {
+      const t = window.__curTab || {};
+      return JSON.stringify(off ? { t: Date.now(), off: 1 } : { t: Date.now(), tab: t.id || '', lbl: t.lbl || '' });
+    }
+    async function cloudReadPresence() {
+      const p = (await (await fetch(cloudBaseUrl() + '/presence.json')).json()) || {};
+      cloud.presenceMap = p;
+      const me = presenceMe(); let changed = false;
+      Object.values(appData.registeredUsers).forEach(x => {
+        const on = x.phone === me || presOnline(p[cKeyEnc(x.phone)]);
+        if (!!x.isOnline !== !!on) { x.isOnline = !!on; changed = true; }
+      });
+      if (changed && appData.currentUser) renderAllViews();
+    }
     async function cloudPresence(leavePhone) {
       if (!cloud.cfg) return;
       try {
-        const base = cloudBaseUrl(), u = appData.currentUser;
-        if (leavePhone) { await fetch(base + '/presence/' + cKeyEnc(leavePhone) + '.json', { method: 'DELETE' }); return; }
-        if (u) await fetch(base + '/presence/' + cKeyEnc(u.phone) + '.json', { method: 'PUT', body: String(Date.now()) });
-        const p = (await (await fetch(base + '/presence.json')).json()) || {};
-        let changed = false;
-        Object.values(appData.registeredUsers).forEach(x => {
-          const t = p[cKeyEnc(x.phone)];
-          const on = (u && u.phone === x.phone) || (t && Date.now() - t < 150000);
-          if (!!x.isOnline !== !!on) { x.isOnline = !!on; changed = true; }
-        });
-        if (changed && appData.currentUser) renderAllViews();
+        const base = cloudBaseUrl();
+        if (leavePhone) { await fetch(base + '/presence/' + cKeyEnc(leavePhone) + '.json', { method: 'PUT', body: presencePayload(true) }); return; }
+        const me = presenceMe();
+        if (me) await fetch(base + '/presence/' + cKeyEnc(me) + '.json', { method: 'PUT', body: presencePayload(false) });
+        await cloudReadPresence();
       } catch (e) { /* بدون اتصال */ }
     }
 
@@ -4529,7 +4551,7 @@
       const _dash = showDashboard;
       showDashboard = function () { _dash(); if (cloud.cfg) { cloudPresence(); cloudSync(); } };
       const _lo = logout;
-      logout = function () { const ph = appData.currentUser && appData.currentUser.phone; _lo(); if (ph) cloudPresence(ph); };
+      logout = function () { const ph = window.__impBy || (appData.currentUser && appData.currentUser.phone); _lo(); if (ph) cloudPresence(ph); };
       document.addEventListener('visibilitychange', () => { if (!document.hidden && cloud.cfg) { cloudSync(); cloudPresence(); } });
     })();
 
@@ -4606,7 +4628,7 @@
     }
     function checkNewNotifications() {
       const u = appData.currentUser;
-      if (!u || u.role === 'admin') return;
+      if (!u || u.role === 'admin' || window.__impBy) return;
       const key = 'niangelos_seen_notifs_' + u.phone;
       let seen = null;
       try { seen = JSON.parse(localStorage.getItem(key) || 'null'); } catch (e) {}
@@ -4660,6 +4682,112 @@
     (function fillLogos() {
       const go = () => { const src = document.getElementById('logo-source'); if (!src) return; document.querySelectorAll('img[data-logo]').forEach(i => { i.src = src.src; }); };
       if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', go); else go();
+    })();
+
+
+    // ===== النشاط المباشر + الدخول بحساب المستخدم =====
+    window.__curTab = null; window.__impBy = null;
+    function tabLabelFor(id) {
+      const b = document.querySelector('.tab-btn[onclick*="switchTab(\'' + id + '\'"]');
+      const sp = b && b.querySelector('span');
+      return sp ? sp.textContent.replace(/\s+/g, ' ').trim() : id;
+    }
+    (function wrapTabTracking() {
+      const _open = openTabPanel;
+      openTabPanel = function (id) {
+        _open(id);
+        window.__curTab = { id: id, lbl: tabLabelFor(id) };
+        clearTimeout(window.__tabPingT);
+        window.__tabPingT = setTimeout(() => { if (cloud.cfg && !window.__impBy) cloudPresence(); }, 900);
+        if (id === 'admin-live-activity') refreshLiveActivity();
+      };
+    })();
+
+    function agoText(t) {
+      if (!t) return 'لسه ماظهرش';
+      const sec = Math.round((Date.now() - t) / 1000);
+      if (sec < 60) return 'دلوقتي';
+      const m = Math.round(sec / 60); if (m < 60) return 'من ' + m + ' دقيقة';
+      const h = Math.round(m / 60); if (h < 24) return 'من ' + h + ' ساعة';
+      return 'من ' + Math.round(h / 24) + ' يوم';
+    }
+    async function refreshLiveActivity() {
+      if (cloud.cfg) { try { await cloudReadPresence(); } catch (e) {} }
+      renderLiveActivity();
+    }
+    function renderLiveActivity() {
+      const box = document.getElementById('live-activity-box');
+      if (!box) return;
+      const me = appData.currentUser;
+      if (!me || me.role !== 'admin' || window.__impBy) { box.innerHTML = ''; return; }
+      const p = cloud.presenceMap || {};
+      const rows = Object.values(appData.registeredUsers).filter(x => x.phone !== me.phone).map(x => {
+        const pv = p[cKeyEnc(x.phone)];
+        const online = cloud.cfg ? presOnline(pv) : !!x.isOnline;
+        return { u: x, online, tab: pv && typeof pv === 'object' && !pv.off ? pv.lbl : '', last: presTime(pv) };
+      }).sort((a, b) => (b.online - a.online) || ((b.last || 0) - (a.last || 0)));
+      const onlineN = rows.filter(r => r.online).length;
+      let html = '';
+      if (!cloud.cfg) html += '<div class="alert-info">⚠️ المزامنة السحابية مش مفعّلة، فهتشوف اللي على الجهاز ده بس. فعّلها من زرار ☁️ عشان تشوف نشاط كل الأجهزة لحظة بلحظة.</div>';
+      html += '<p style="margin-bottom:12px;font-weight:700;">🟢 متصل دلوقتي: ' + onlineN + ' من ' + rows.length + '</p>';
+      html += rows.length ? rows.map(r => {
+        const x = r.u;
+        return '<div style="border:1px solid var(--border);border-radius:12px;padding:12px;margin-bottom:10px;background:var(--surface);">' +
+          '<div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:center;">' +
+          '<div><strong>' + (r.online ? '🟢 ' : '⚪ ') + escH(x.name) + '</strong><div style="font-size:12px;color:var(--muted);">' + escH(roleNamesMap[x.role] || x.role) + (x.chorus ? ' • ' + escH(x.chorus) : '') + '</div></div>' +
+          '<span class="badge ' + (r.online ? 'badge-done' : 'badge-pending') + '">' + (r.online ? 'متصل الآن' : 'آخر ظهور ' + agoText(r.last)) + '</span></div>' +
+          '<div style="margin:8px 0;font-size:14px;">📍 ' + (r.online ? (r.tab ? 'واقف على: <strong>' + escH(r.tab) + '</strong>' : 'فاتح البرنامج') : 'مش في البرنامج دلوقتي') + '</div>' +
+          '<div style="display:flex;gap:8px;flex-wrap:wrap;">' +
+          '<button type="button" class="btn-secondary" onclick="previewUserScreen(\'' + escH(x.phone) + '\')"><i class="fa-solid fa-eye"></i> معاينة</button>' +
+          (x.role !== 'admin' ? '<button type="button" class="btn-secondary" style="background:#0284c7;" onclick="enterAsUser(\'' + escH(x.phone) + '\')"><i class="fa-solid fa-user-secret"></i> ادخل بحسابه وتحكم</button>' : '') +
+          '</div></div>';
+      }).join('') : '<div class="empty-msg">لا يوجد مستخدمين بعد.</div>';
+      const log = (appData.auditLog || []).slice().sort((a, b) => (b._o || 0) - (a._o || 0)).slice(0, 10);
+      html += '<h4 style="margin:18px 0 8px;color:var(--primary);">📋 سجل الدخول بحسابات المستخدمين</h4>' +
+        (log.length ? log.map(l => '<div style="font-size:13px;padding:6px 0;border-bottom:1px solid var(--border);">' + escH(l.by) + ' دخل بحساب <strong>' + escH(l.target) + '</strong> — ' + escH(l.tm || '') + '</div>').join('') : '<div style="font-size:13px;color:var(--muted);">لسه محدش دخل بحساب حد.</div>');
+      box.innerHTML = html;
+    }
+    setInterval(() => {
+      const el = document.getElementById('panel-admin-live-activity');
+      if (el && el.classList.contains('active') && !document.hidden && !window.__impBy) refreshLiveActivity();
+    }, 10000);
+
+    function showImpBanner(name) {
+      let b = document.getElementById('imp-banner');
+      if (!b) {
+        b = document.createElement('div'); b.id = 'imp-banner';
+        b.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:10002;background:#0284c7;color:#fff;padding:calc(8px + env(safe-area-inset-top)) 12px 8px;display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;font-size:13px;font-weight:700;box-shadow:0 2px 10px rgba(0,0,0,.3);';
+        document.body.appendChild(b);
+      }
+      b.innerHTML = '<span>🎮 أنت داخل بحساب <b></b> — أي تعديل بيتسجل باسمه ويتحفظ فعلاً.</span><button type="button" class="btn-logout" style="color:#fff;border-color:#fff;" onclick="stopImpersonation()">↩ رجوع لحساب الأدمن</button>';
+      b.querySelector('b').textContent = name;
+      b.style.display = 'flex';
+      document.body.style.paddingTop = '64px';
+    }
+    function enterAsUser(phone) {
+      const admin = appData.currentUser, target = appData.registeredUsers[phone];
+      if (!admin || admin.role !== 'admin' || window.__impBy || !target) return;
+      if (target.role === 'admin') { alert('مينفعش تدخل بحساب أدمن تاني.'); return; }
+      if (!confirm('هتدخل بحساب ' + target.name + '. أي تعديل هتعمله هيتسجل باسمه ويتحفظ فعلاً، وهيتسجّل دخولك في سجل الأدمن. تكمل؟')) return;
+      if (!Array.isArray(appData.auditLog)) appData.auditLog = [];
+      appData.auditLog.push({ id: 'a' + Date.now(), by: admin.name, byPhone: admin.phone, target: target.name, targetPhone: target.phone, tm: new Date().toLocaleString('ar-EG') });
+      window.__impBy = admin.phone;
+      appData.currentUser = target;
+      showDashboard();
+      showImpBanner(target.name);
+    }
+    function stopImpersonation() {
+      const by = window.__impBy; if (!by) return;
+      const admin = appData.registeredUsers[by];
+      window.__impBy = null;
+      const b = document.getElementById('imp-banner'); if (b) b.style.display = 'none';
+      document.body.style.paddingTop = '';
+      if (admin) { appData.currentUser = admin; appData.activeChorusFilter = appData.choruses[0] || null; showDashboard(); }
+      else logout();
+    }
+    (function wrapImpLogout() {
+      const _l3 = logout;
+      logout = function () { if (window.__impBy) { stopImpersonation(); return; } _l3(); };
     })();
 
     // ===== تشغيل أولي: استرجاع البيانات والجلسة =====
