@@ -2984,7 +2984,7 @@
 
       // Approved apologies for selected
       const approvedApologies = (appData.apologies || []).filter(a => {
-        if (a.status !== 'accepted') return false;
+        if (a.status !== 'approved') return false;
         if (selected === 'all') return true;
         return a.chorus === selected;
       });
@@ -3048,7 +3048,7 @@
           const cPresent = cDeacons.filter(u => u.checkedIn).length;
           const cAbsent = cTotal - cPresent;
           const cRate = cTotal > 0 ? Math.round((cPresent / cTotal) * 100) : 0;
-          const cApologies = (appData.apologies || []).filter(a => a.chorus === c && a.status === 'accepted').length;
+          const cApologies = (appData.apologies || []).filter(a => a.chorus === c && a.status === 'approved').length;
           const loc = (appData.chorusLocations && appData.chorusLocations[c]) || 'صحن الكنيسة';
 
           let cHymnSum = 0;
@@ -3091,7 +3091,7 @@
       } else {
         detailTbody.innerHTML = filteredDeacons.map(u => {
           const loc = (appData.chorusLocations && appData.chorusLocations[u.chorus]) || 'صحن الكنيسة';
-          const userApology = (appData.apologies || []).find(a => a.userName === u.name && a.status === 'accepted');
+          const userApology = (appData.apologies || []).find(a => (a.deaconPhone === u.phone || a.deaconName === u.name) && a.status === 'approved');
 
           const assignedHymns = appData.hymns.filter(h => h.chorus === u.chorus);
           let hymnText = 'لا ألحان';
@@ -3215,6 +3215,7 @@
       };
 
       appData.apologies.push(newApology);
+      pushNotif({ title: '📩 اعتذار جديد من ' + newApology.deaconName, body: newApology.deaconName + ' بيعتذر عن ' + eventTitle + ' (' + reasonCategory + '). راجع تاب الاعتذارات.', target: 'servants', toChorus: newApology.chorus });
 
       alert(`✅ تم إرسال طلب الاعتذار بنجاح للخادم المسؤول!
 المناسبة: ${eventTitle}
@@ -3235,6 +3236,8 @@
         ap.status = 'approved';
         ap.reviewedByServant = servantName;
         ap.reviewTime = timeStr;
+        pushNotif({ title: '✅ تم قبول اعتذارك', body: 'وافق ' + servantName + ' على اعتذارك عن ' + ap.eventTitle + '. الإذن معتمد.', toPhone: ap.deaconPhone, target: 'deacons' });
+        pushNotif({ title: '✅ اعتذار معتمد', body: servantName + ' قبل اعتذار ' + ap.deaconName + ' (' + ap.chorus + ') عن ' + ap.eventTitle + '.', target: 'admins' });
 
         alert(`✅ تم قبول اعتذار الشماس [${ap.deaconName}] واحتسابه بعذر مقبول!
 تم تحديث الكشف وإرساله للمسؤول تلقائياً.`);
@@ -3244,6 +3247,7 @@
         ap.reviewedByServant = servantName;
         ap.reviewTime = timeStr;
         ap.reviewNotes = note;
+        pushNotif({ title: '❌ لم يُقبل اعتذارك', body: 'الخادم ' + servantName + ' لم يقبل اعتذارك عن ' + ap.eventTitle + '. السبب: ' + note, toPhone: ap.deaconPhone, target: 'deacons' });
 
         alert(`❌ تم رفض طلب اعتذار الشماس [${ap.deaconName}].`);
       }
@@ -3929,7 +3933,8 @@
         body: body,
         target: target,
         time: new Date().toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' }),
-        author: appData.currentUser ? appData.currentUser.name : 'المسؤول'
+        author: appData.currentUser ? appData.currentUser.name : 'المسؤول',
+        byPhone: appData.currentUser ? appData.currentUser.phone : ''
       };
 
       if (!appData.notifications) appData.notifications = [];
@@ -3953,12 +3958,10 @@
       const userRole = appData.currentUser ? appData.currentUser.role : 'deacon';
       const uName = appData.currentUser ? appData.currentUser.name : '';
 
-      const userNotifs = appData.notifications.filter(n => {
-        if (n.target === 'all') return true;
-        if (n.target === 'deacons' && userRole === 'deacon') return true;
-        if (n.target === 'servants' && userRole === 'servant') return true;
-        return false;
-      });
+      const userNotifs = (userRole === 'admin'
+        ? appData.notifications.filter(n => !n.toPhone && !n.toChorus)
+        : appData.notifications.filter(notifForMe)
+      ).slice().sort((a, b) => (b.id || 0) - (a.id || 0));
 
       // Check for personal Liturgy Oshia / Role notification dynamically
       let personalLiturgyNotifsHtml = '';
@@ -4603,14 +4606,27 @@
     // ===== وصول الإشعارات للخدام والشمامسة =====
     function notifForMe(n) {
       const u = appData.currentUser; if (!u) return false;
+      if (n.byPhone && n.byPhone === u.phone) return false;      // اللي بعت الإشعار مايتنبهش بيه
+      if (n.toPhone) return n.toPhone === u.phone;                // إشعار شخصي
+      if (n.target === 'admins') return u.role === 'admin';
+      if (n.toChorus && u.chorus !== n.toChorus) return false;    // إشعار لخورس واحد
       if (n.target === 'all') return true;
-      if (n.target === 'deacons' && u.role === 'deacon') return true;
-      if (n.target === 'servants' && u.role === 'servant') return true;
+      if (n.target === 'deacons') return u.role === 'deacon';
+      if (n.target === 'servants') return u.role === 'servant';
       return false;
+    }
+    function pushNotif(o) {
+      if (!Array.isArray(appData.notifications)) appData.notifications = [];
+      appData.notifications.unshift(Object.assign({
+        id: Date.now() + Math.floor(Math.random() * 1000),
+        time: new Date().toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' }),
+        author: appData.currentUser ? appData.currentUser.name : 'النظام',
+        byPhone: appData.currentUser ? appData.currentUser.phone : ''
+      }, o));
     }
     function checkNewNotifications() {
       const u = appData.currentUser;
-      if (!u || u.role === 'admin' || window.__impBy) return;
+      if (!u || window.__impBy) return;
       const key = 'niangelos_seen_notifs_' + u.phone;
       let seen = null;
       try { seen = JSON.parse(localStorage.getItem(key) || 'null'); } catch (e) {}
