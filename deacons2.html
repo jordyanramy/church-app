@@ -1448,6 +1448,7 @@
           <div class="card">
             <div class="card-header">
               <div class="card-title"><i class="fa-solid fa-bell"></i> الإشعارات والتنبيهات</div>
+              <button type="button" class="btn-secondary" onclick="diagnoseNotifications()">🔔 فحص الإشعارات</button>
             </div>
             <div id="servant-notifications-list"></div>
           </div>
@@ -1590,6 +1591,7 @@
           <div class="card">
             <div class="card-header">
               <div class="card-title"><i class="fa-solid fa-bell"></i> الإشعارات والتنبيهات</div>
+              <button type="button" class="btn-secondary" onclick="diagnoseNotifications()">🔔 فحص الإشعارات</button>
             </div>
             <div id="deacon-notifications-list"></div>
           </div>
@@ -1687,7 +1689,7 @@
     <div class="card" style="max-width:640px;width:100%;max-height:92vh;overflow:auto;">
       <div class="card-header"><div class="card-title"><i class="fa-solid fa-cloud"></i> المزامنة السحابية (سيرفر Firebase مجاني)</div>
         <button type="button" class="btn-logout" style="color:var(--primary);border-color:var(--primary);" onclick="closeCloudModal()">إغلاق ✕</button></div>
-      <p style="margin:6px 0 12px;">الحالة: <strong data-cloud-status>غير مفعل</strong> <button type="button" class="btn-secondary" style="margin-inline-start:8px;" onclick="cloudSync()">🔄 مزامنة الآن</button></p>
+      <p style="margin:6px 0 12px;">الحالة: <strong data-cloud-status>غير مفعل</strong> <button type="button" class="btn-secondary" style="margin-inline-start:8px;" onclick="cloudSync()">🔄 مزامنة الآن</button> <button type="button" class="btn-secondary" style="margin-inline-start:8px;" onclick="diagnoseNotifications()">🔔 فحص الإشعارات</button></p>
 
       <details id="cloud-admin-setup" style="border:1px solid var(--border);border-radius:10px;padding:10px 14px;margin-bottom:12px;background:var(--surface);" open>
         <summary style="cursor:pointer;font-weight:700;color:var(--primary);">🛠️ أنا الأدمن: إعداد السيرفر أول مرة (مرة واحدة بس)</summary>
@@ -3902,21 +3904,43 @@
     }
 
     function sendSystemNotification(title, body) {
-      if (!('Notification' in window) || Notification.permission !== 'granted') return;
-      const opts = { body: body, tag: 'niangelos-' + Date.now(), dir: 'rtl', lang: 'ar', vibrate: [200, 100, 200] };
-      const fallback = () => { try { new Notification(title, opts); } catch (e) { /* أندرويد بيرفض الطريقة دي بدون Service Worker */ } };
-      if (navigator.serviceWorker && navigator.serviceWorker.getRegistration) {
-        navigator.serviceWorker.getRegistration().then(reg => { if (reg && reg.showNotification) reg.showNotification(title, opts); else fallback(); }).catch(fallback);
-      } else fallback();
+      return new Promise(resolve => {
+        if (!('Notification' in window) || Notification.permission !== 'granted') { resolve({ ok: false, why: 'no-permission' }); return; }
+        const opts = { body: body, tag: 'niangelos-' + Date.now(), dir: 'rtl', lang: 'ar', vibrate: [200, 100, 200], icon: 'icon2-192.png', badge: 'icon2-192.png' };
+        const viaPage = () => { try { new Notification(title, opts); resolve({ ok: true, method: 'page' }); } catch (e) { resolve({ ok: false, why: 'page: ' + e.message }); } };
+        if (navigator.serviceWorker && navigator.serviceWorker.ready) {
+          const timeout = new Promise((_, rej) => setTimeout(() => rej(new Error('sw-timeout')), 2500));
+          Promise.race([navigator.serviceWorker.ready.then(reg => reg.showNotification(title, opts)), timeout])
+            .then(() => resolve({ ok: true, method: 'sw' }))
+            .catch(() => viaPage());
+        } else viaPage();
+      });
     }
 
-    function triggerTestNotification() {
-      if (!('Notification' in window) || Notification.permission !== 'granted') {
-        requestBrowserNotificationPermission();
-      } else {
-        sendSystemNotification('🔔 تجربة إشعار تذكيري - ني أنجلوس', 'تذكير: قداس الأحد القادم الساعة 6:00 صباحاً. تكليفك الحالي: أوشية الإنجيل بالقداس.');
-        alert('تم إرسال إشعار تجريبي بنجاح! تفقد أعلى شاشة تليفونك ✓');
-      }
+    function triggerTestNotification() { diagnoseNotifications(); }
+    async function diagnoseNotifications() {
+      if (!('Notification' in window)) { alert('❌ المتصفح ده مابيدعمش الإشعارات.\nعلى الآيفون: لازم تضيف البرنامج للشاشة الرئيسية (مشاركة ← إضافة إلى الشاشة الرئيسية) وتفتحه من الأيقونة.'); return; }
+      if (Notification.permission === 'default') { try { await Notification.requestPermission(); } catch (e) {} }
+      checkNotificationStatus();
+      const perm = Notification.permission;
+      const standalone = (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone === true;
+      let swState = 'مش مسجّل';
+      try { if (navigator.serviceWorker) { const r = await navigator.serviceWorker.getRegistration(); if (r) swState = r.active ? 'شغّال' : 'بيتجهّز (جرّب تاني بعد دقيقة)'; } else swState = 'غير مدعوم'; } catch (e) {}
+      let res = { ok: false, why: 'no-permission' };
+      if (perm === 'granted') res = await sendSystemNotification('🔔 فحص الإشعارات - ني أنجلوس', 'لو شايف الرسالة دي فالإشعارات شغالة ✓');
+      const L = [];
+      L.push((perm === 'granted' ? '✅' : '❌') + ' الإذن: ' + (perm === 'granted' ? 'مفعّل' : perm === 'denied' ? 'محظور' : 'لسه ماتوافقش'));
+      L.push((window.isSecureContext ? '✅' : '❌') + ' اتصال آمن (https): ' + (window.isSecureContext ? 'نعم' : 'لأ'));
+      L.push((swState === 'شغّال' ? '✅' : '⚠️') + ' Service Worker: ' + swState);
+      L.push((standalone ? '✅' : 'ℹ️') + ' الوضع: ' + (standalone ? 'مثبّت كتطبيق' : 'داخل المتصفح'));
+      L.push(res.ok ? '✅ اتبعت إشعار تجريبي (' + (res.method === 'sw' ? 'عبر Service Worker' : 'عبر الصفحة') + ')' : '❌ فشل إرسال الإشعار' + (res.why && res.why !== 'no-permission' ? ' (' + res.why + ')' : ''));
+      const tips = [];
+      if (perm === 'denied') tips.push('الإذن محظور: من إعدادات Chrome ← إعدادات المواقع ← الإشعارات، فعّل الموقع ده.');
+      if (perm === 'granted' && res.ok) tips.push('لو الإشعار اتبعت ومظهرش فوق: افتح إعدادات الموبايل ← التطبيقات ← Chrome (أو التطبيق المثبّت) ← الإشعارات، وتأكد إنها مفعّلة، وإن وضع "عدم الإزعاج" مقفول.');
+      if (perm === 'granted' && !res.ok) tips.push('لو الفشل مستمر على أندرويد: اتأكد إن ملف church-sw2.js مرفوع جنب البرنامج.');
+      if (!standalone && /iphone|ipad|ipod/i.test(navigator.userAgent)) tips.push('على الآيفون الإشعارات بتشتغل بس لو ثبّت البرنامج من Safari (مشاركة ← إضافة إلى الشاشة الرئيسية) وفتحته من الأيقونة.');
+      tips.push('تنبيه: الإشعار بيوصل وإنت فاتح البرنامج (حتى في الخلفية). لو البرنامج مقفول تماماً مش هيوصل.');
+      alert(L.join('\n') + '\n\n' + tips.join('\n'));
     }
 
     function handleAdminSendBroadcastNotification(e) {
