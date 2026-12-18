@@ -3903,10 +3903,10 @@
       });
     }
 
-    function sendSystemNotification(title, body) {
+    function sendSystemNotification(title, body, tag) {
       return new Promise(resolve => {
         if (!('Notification' in window) || Notification.permission !== 'granted') { resolve({ ok: false, why: 'no-permission' }); return; }
-        const opts = { body: body, tag: 'niangelos-' + Date.now(), dir: 'rtl', lang: 'ar', vibrate: [200, 100, 200], icon: 'icon2-192.png', badge: 'icon2-192.png' };
+        const opts = { body: body, tag: tag || ('niangelos-' + Date.now()), dir: 'rtl', lang: 'ar', vibrate: [200, 100, 200], icon: 'icon2-192.png', badge: 'icon2-192.png' };
         const viaPage = () => { try { new Notification(title, opts); resolve({ ok: true, method: 'page' }); } catch (e) { resolve({ ok: false, why: 'page: ' + e.message }); } };
         if (navigator.serviceWorker && navigator.serviceWorker.ready) {
           const timeout = new Promise((_, rej) => setTimeout(() => rej(new Error('sw-timeout')), 2500));
@@ -3928,18 +3928,20 @@
       try { if (navigator.serviceWorker) { const r = await navigator.serviceWorker.getRegistration(); if (r) swState = r.active ? 'شغّال' : 'بيتجهّز (جرّب تاني بعد دقيقة)'; } else swState = 'غير مدعوم'; } catch (e) {}
       let res = { ok: false, why: 'no-permission' };
       if (perm === 'granted') res = await sendSystemNotification('🔔 فحص الإشعارات - ني أنجلوس', 'لو شايف الرسالة دي فالإشعارات شغالة ✓');
+      const pr = perm === 'granted' ? await registerPush() : { ok: false, why: 'no-permission' };
       const L = [];
       L.push((perm === 'granted' ? '✅' : '❌') + ' الإذن: ' + (perm === 'granted' ? 'مفعّل' : perm === 'denied' ? 'محظور' : 'لسه ماتوافقش'));
       L.push((window.isSecureContext ? '✅' : '❌') + ' اتصال آمن (https): ' + (window.isSecureContext ? 'نعم' : 'لأ'));
       L.push((swState === 'شغّال' ? '✅' : '⚠️') + ' Service Worker: ' + swState);
       L.push((standalone ? '✅' : 'ℹ️') + ' الوضع: ' + (standalone ? 'مثبّت كتطبيق' : 'داخل المتصفح'));
       L.push(res.ok ? '✅ اتبعت إشعار تجريبي (' + (res.method === 'sw' ? 'عبر Service Worker' : 'عبر الصفحة') + ')' : '❌ فشل إرسال الإشعار' + (res.why && res.why !== 'no-permission' ? ' (' + res.why + ')' : ''));
+      L.push(pr.ok ? '✅ إشعارات والبرنامج مقفول: مفعّلة' : '❌ إشعارات والبرنامج مقفول: مش مفعّلة' + (pr.why === 'unsupported' ? ' (لازم تفعّل المزامنة ☁️ وتفتح من متصفح بيدعمها)' : pr.why && pr.why !== 'no-permission' ? ' (' + pr.why + ')' : ''));
       const tips = [];
       if (perm === 'denied') tips.push('الإذن محظور: من إعدادات Chrome ← إعدادات المواقع ← الإشعارات، فعّل الموقع ده.');
       if (perm === 'granted' && res.ok) tips.push('لو الإشعار اتبعت ومظهرش فوق: افتح إعدادات الموبايل ← التطبيقات ← Chrome (أو التطبيق المثبّت) ← الإشعارات، وتأكد إنها مفعّلة، وإن وضع "عدم الإزعاج" مقفول.');
       if (perm === 'granted' && !res.ok) tips.push('لو الفشل مستمر على أندرويد: اتأكد إن ملف church-sw2.js مرفوع جنب البرنامج.');
       if (!standalone && /iphone|ipad|ipod/i.test(navigator.userAgent)) tips.push('على الآيفون الإشعارات بتشتغل بس لو ثبّت البرنامج من Safari (مشاركة ← إضافة إلى الشاشة الرئيسية) وفتحته من الأيقونة.');
-      tips.push('تنبيه: الإشعار بيوصل وإنت فاتح البرنامج (حتى في الخلفية). لو البرنامج مقفول تماماً مش هيوصل.');
+      tips.push(pr.ok ? 'لما البرنامج يبقى مقفول، الإشعار بيوصل في خلال 5 لـ 15 دقيقة تقريباً.' : 'من غير تفعيل الإشعارات الخارجية، الإشعار بيوصل وإنت فاتح البرنامج بس.');
       alert(L.join('\n') + '\n\n' + tips.join('\n'));
     }
 
@@ -4660,7 +4662,7 @@
       const fresh = mine.filter(n => !seen.includes(n.id));
       if (!fresh.length) return;
       save();
-      fresh.slice(0, 3).forEach(n => { showToast('🔔 ' + n.title + ' — ' + n.body); sendSystemNotification(n.title, n.body); });
+      fresh.slice(0, 3).forEach(n => { showToast('🔔 ' + n.title + ' — ' + n.body); sendSystemNotification(n.title, n.body, 'n-' + n.id); });
       if (fresh.length > 3) showToast('🔔 وصلك ' + fresh.length + ' إشعارات جديدة');
       if (navigator.vibrate) { try { navigator.vibrate([200, 100, 200]); } catch (e) {} }
     }
@@ -4873,6 +4875,51 @@
       document.body.appendChild(a); a.click();
       setTimeout(() => { a.remove(); URL.revokeObjectURL(a.href); }, 1500);
     }
+
+
+    // ===== إشعارات والبرنامج مقفول (Web Push) =====
+    const VAPID_PUBLIC_KEY = 'BCndKWjshi_yVILhTWFH8jv-8tHu2uN2qco7F2alTHWTKl3n5r22-F---kD45gmYEfDp1bw6dVFDjRJJk0gUv4w';
+    const urlB64ToU8 = b64 => { const pad = '='.repeat((4 - b64.length % 4) % 4); const raw = atob((b64 + pad).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from(Array.from(raw, c => c.charCodeAt(0))); };
+    const strHash = str => { let h = 5381; for (let i = 0; i < str.length; i++) h = ((h << 5) + h + str.charCodeAt(i)) | 0; return (h >>> 0).toString(36); };
+    window.__pushKey = null;
+    async function registerPush() {
+      try {
+        if (!cloud.cfg || !('PushManager' in window) || !('serviceWorker' in navigator)) return { ok: false, why: 'unsupported' };
+        if (!('Notification' in window) || Notification.permission !== 'granted') return { ok: false, why: 'no-permission' };
+        const u = appData.currentUser, phone = window.__impBy ? null : (u && u.phone);
+        if (!phone) return { ok: false, why: 'no-user' };
+        const reg = await Promise.race([navigator.serviceWorker.ready, new Promise((_, rej) => setTimeout(() => rej(new Error('sw-timeout')), 4000))]);
+        let sub = await reg.pushManager.getSubscription();
+        if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlB64ToU8(VAPID_PUBLIC_KEY) });
+        const key = cKeyEnc(phone) + '_' + strHash(sub.endpoint);
+        const r = await fetch(cloudBaseUrl() + '/subs/' + key + '.json', { method: 'PUT', body: JSON.stringify({ phone: phone, sub: sub.toJSON(), t: Date.now() }) });
+        if (!r.ok) return { ok: false, why: 'server ' + r.status };
+        window.__pushKey = key; try { localStorage.setItem('niangelos_push_key', key); } catch (e) {}
+        return { ok: true };
+      } catch (e) { return { ok: false, why: String(e.message || e).slice(0, 80) }; }
+    }
+    async function unregisterPush() {
+      try {
+        const k = window.__pushKey || localStorage.getItem('niangelos_push_key');
+        if (k && cloud.cfg) await fetch(cloudBaseUrl() + '/subs/' + k + '.json', { method: 'DELETE' });
+        localStorage.removeItem('niangelos_push_key'); window.__pushKey = null;
+      } catch (e) {}
+    }
+    function registerPushWhenGranted() {
+      let n = 0;
+      const t = setInterval(() => { n++; if ('Notification' in window && Notification.permission === 'granted') { clearInterval(t); registerPush(); } else if (n > 20 || Notification.permission === 'denied') clearInterval(t); }, 2000);
+    }
+    (function wrapPush() {
+      const _d3 = showDashboard;
+      showDashboard = function () { _d3(); setTimeout(() => { if ('Notification' in window && Notification.permission === 'granted') registerPush(); }, 2500); };
+      if (typeof requestBrowserNotificationPermission === 'function') {
+        const _rq = requestBrowserNotificationPermission;
+        requestBrowserNotificationPermission = function () { const r = _rq.apply(this, arguments); registerPushWhenGranted(); return r; };
+      }
+      const _l4 = logout;
+      logout = function () { if (!window.__impBy) unregisterPush(); _l4(); };
+      setInterval(() => { if (appData.currentUser && !window.__impBy) registerPush(); }, 6 * 3600 * 1000);
+    })();
 
     // ===== تشغيل أولي: استرجاع البيانات والجلسة =====
     (function initPersistence() {
