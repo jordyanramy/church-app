@@ -653,6 +653,7 @@
           </div>
           <button id="cloud-chip" type="button" class="btn-logout" style="background:#0284c7;color:#fff;" onclick="openCloudModal()">☁️ <span data-cloud-status>غير مفعل</span></button>
           <button id="btn-enable-browser-notifs" class="btn-logout" style="background:#b08d57;color:#fff;" onclick="requestBrowserNotificationPermission()"><span id="txt-notif-status">🔔 تفعيل التنبيهات على التليفون</span></button>
+          <button class="btn-logout" onclick="openCodeModal(false)">🔑 كودي</button>
           <button class="btn-logout" onclick="logout()"><i class="fa-solid fa-right-from-bracket"></i> خروج</button>
         </div>
       </div>
@@ -670,38 +671,61 @@
       </div>
 
       <div class="login-title"><i class="fa-solid fa-church"></i> تسجيل دخول تطبيق ني أنجلوس ⲛⲓⲁⲅⲅⲉⲗⲟⲥ</div>
-      <div class="login-subtitle">ادخل باسمك ورقمك واختر صفك (مسؤول / خادم / شماس)</div>
+      <div class="login-subtitle">ادخل باسمك والكود السري الخاص بيك</div>
 
       <div class="alert-info">
         <i class="fa-solid fa-shield-halved"></i> <strong>نظام الخدمة الشامل:</strong> تنظيم أجزاء وقراءات القداس (مثل باكر، أوشية الإنجيل، البولس، الإنجيل) ورصد حضور وغياب الشمامسة.
       </div>
 
       <div id="login-error-banner" class="alert-error"></div>
+      <div id="login-info-banner" class="alert-info" style="display:none;background:#ecfdf5;border-right-color:#16a34a;color:#166534;"></div>
 
-      <div class="role-selector">
-        <button class="role-opt-btn active" onclick="selectRole('admin')"><i class="fa-solid fa-crown"></i><br>مسؤول</button>
-        <button class="role-opt-btn" onclick="selectRole('servant')"><i class="fa-solid fa-user-tie"></i><br>خادم</button>
-        <button class="role-opt-btn" onclick="selectRole('deacon')"><i class="fa-solid fa-music"></i><br>مخدوم / شماس</button>
+      <div style="display:flex;gap:8px;margin:12px 0;">
+        <button type="button" id="mode-btn-login" class="role-opt-btn active" style="flex:1;" onclick="showLoginMode('login')"><i class="fa-solid fa-right-to-bracket"></i><br>دخول</button>
+        <button type="button" id="mode-btn-request" class="role-opt-btn" style="flex:1;" onclick="showLoginMode('request')"><i class="fa-solid fa-user-plus"></i><br>طلب انضمام جديد</button>
       </div>
 
       <form id="form-login" onsubmit="handleLoginSubmit(event)">
         <div class="form-group">
-          <label id="lbl-name">الاسم الثلاثي للمسؤول *</label>
-          <input type="text" id="input-name" placeholder="أدخل الاسم الثلاثي" required>
+          <label>الاسم الثلاثي *</label>
+          <input type="text" id="input-name" placeholder="اكتب اسمك زي ما سجلته" autocomplete="username" required>
         </div>
         <div class="form-group">
-          <label>رقم الموبايل *</label>
-          <input type="tel" id="input-phone" placeholder="012xxxxxxxx" required>
+          <label>الكود السري *</label>
+          <input type="password" id="input-code" placeholder="الكود الخاص بيك" autocomplete="current-password" required>
         </div>
-
-        <div id="group-chorus" class="form-group" style="display: none;">
-          <label>اختيار الخورس *</label>
-          <select id="select-chorus">
-            <!-- Dynamic choruses -->
-          </select>
-        </div>
-
         <button type="submit" class="btn-main"><i class="fa-solid fa-right-to-bracket"></i> دخول المنظومة</button>
+        <p style="font-size:12px;color:var(--muted);margin-top:10px;">أول مرة بعد التحديث؟ الكود المؤقت للحسابات القديمة هو رقم موبايلك المسجّل، وبعد الدخول هتختار كود جديد.</p>
+      </form>
+
+      <form id="form-request" style="display:none;" onsubmit="handleAccessRequest(event)">
+        <div class="alert-info" style="margin-bottom:12px;">اكتب بياناتك واختار كود سري تحفظه. المسؤول هيراجع طلبك ويوافق عليه، وبعدها تدخل باسمك وكودك.</div>
+        <div class="role-selector">
+          <button type="button" id="role-btn-admin" class="role-opt-btn" onclick="selectRole('admin', event)"><i class="fa-solid fa-crown"></i><br>مسؤول</button>
+          <button type="button" class="role-opt-btn" onclick="selectRole('servant', event)"><i class="fa-solid fa-user-tie"></i><br>خادم</button>
+          <button type="button" class="role-opt-btn active" onclick="selectRole('deacon', event)"><i class="fa-solid fa-music"></i><br>مخدوم / شماس</button>
+        </div>
+        <div class="form-group">
+          <label id="lbl-name">الاسم الثلاثي *</label>
+          <input type="text" id="req-name" placeholder="أدخل الاسم الثلاثي" required>
+        </div>
+        <div id="group-chorus" class="form-group">
+          <label>اختيار الخورس *</label>
+          <select id="select-chorus"></select>
+        </div>
+        <div class="form-group">
+          <label>رقم الموبايل (اختياري)</label>
+          <input type="tel" id="req-phone" placeholder="للتواصل فقط - مش مطلوب للدخول">
+        </div>
+        <div class="form-group">
+          <label>اختار كود سري (6 حروف أو أرقام على الأقل) *</label>
+          <input type="password" id="req-code" placeholder="كود سري تحفظه" autocomplete="new-password" required>
+        </div>
+        <div class="form-group">
+          <label>أعد كتابة الكود *</label>
+          <input type="password" id="req-code2" placeholder="نفس الكود" autocomplete="new-password" required>
+        </div>
+        <button type="submit" class="btn-main"><i class="fa-solid fa-paper-plane"></i> إرسال الطلب للمسؤول</button>
       </form>
     </div>
 
@@ -1049,6 +1073,15 @@
           </div>
         </div>
 
+        <div id="panel-admin-access-requests" class="tab-panel">
+          <div class="card">
+            <div class="card-header">
+              <div class="card-title"><i class="fa-solid fa-user-check"></i> طلبات الانضمام للخدمة</div>
+            </div>
+            <div id="access-requests-box"></div>
+          </div>
+        </div>
+
         <div id="panel-admin-liturgies" class="tab-panel">
           <div class="card">
             <div class="card-header">
@@ -1220,9 +1253,13 @@
                   <input type="text" id="add-user-name" placeholder="أدخل الاسم الثلاثي" required>
                 </div>
                 <div class="form-group">
-                  <label>رقم الموبايل *</label>
-                  <input type="tel" id="add-user-phone" placeholder="012xxxxxxxx" required>
-                </div>
+              <label>رقم الموبايل (اختياري)</label>
+              <input type="tel" id="add-user-phone" placeholder="اختياري">
+            </div>
+            <div class="form-group">
+              <label>كود الدخول (اتركه فاضي ليتولّد تلقائي)</label>
+              <input type="text" id="add-user-code" placeholder="6 أرقام أو أكتر">
+            </div>
                 <div class="form-group">
                   <label>الصفة / الدور المعتمد *</label>
                   <select id="add-user-role" onchange="toggleAddUserChorusGroup()" required>
@@ -1684,6 +1721,21 @@
   </div>
 
   
+
+  <div id="code-modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:10003;align-items:center;justify-content:center;padding:12px;">
+    <div class="card" style="max-width:420px;width:100%;">
+      <div class="card-title" id="code-modal-title" style="margin-bottom:10px;"><i class="fa-solid fa-key"></i> تغيير الكود السري</div>
+      <p id="code-modal-hint" style="font-size:13px;color:var(--muted);margin-bottom:10px;"></p>
+      <div class="form-group" id="code-old-group"><label>الكود الحالي *</label><input type="password" id="code-old"></div>
+      <div class="form-group"><label>الكود الجديد (6 حروف أو أرقام على الأقل) *</label><input type="password" id="code-new"></div>
+      <div class="form-group"><label>أعد كتابة الكود الجديد *</label><input type="password" id="code-new2"></div>
+      <div id="code-modal-err" class="alert-error" style="display:none;"></div>
+      <div style="display:flex;gap:8px;">
+        <button type="button" class="btn-main" onclick="saveNewCode()">حفظ</button>
+        <button type="button" class="btn-secondary" id="code-cancel-btn" onclick="closeCodeModal()">إلغاء</button>
+      </div>
+    </div>
+  </div>
   <button id="cloud-fab" type="button" onclick="openCloudModal()" aria-label="المزامنة السحابية">☁️ <span data-cloud-status>غير مفعل</span></button>
   <button id="install-fab" type="button" onclick="installApp()" aria-label="تثبيت التطبيق">📲 <span>تثبيت كتطبيق</span></button>
   <div id="cloud-modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:10000;align-items:center;justify-content:center;padding:12px;">
@@ -1745,28 +1797,15 @@
     };
 
     function selectRole(role, evt) {
-      selectedRole = role;
-      document.querySelectorAll('.role-opt-btn').forEach(btn => btn.classList.remove('active'));
-      let targetBtn = evt ? evt.currentTarget : (typeof event !== 'undefined' && event && event.currentTarget ? event.currentTarget : null);
-      if (targetBtn) targetBtn.classList.add('active');
-
+      window.reqRole = role;
+      document.querySelectorAll('#form-request .role-opt-btn').forEach(btn => btn.classList.remove('active'));
+      const t = evt ? evt.currentTarget : (typeof event !== 'undefined' && event && event.currentTarget ? event.currentTarget : null);
+      if (t) t.classList.add('active');
+      else { const idx = { admin: 0, servant: 1, deacon: 2 }[role]; const b = document.querySelectorAll('#form-request .role-opt-btn')[idx]; if (b) b.classList.add('active'); }
       hideLoginError();
-
-      const lblName = document.getElementById('lbl-name');
-      const groupChorus = document.getElementById('group-chorus');
-
-      if (role === 'admin') {
-        lblName.innerText = 'الاسم الثلاثي للمسؤول *';
-        groupChorus.style.display = 'none';
-      } else if (role === 'servant') {
-        lblName.innerText = 'الاسم الثلاثي للخادم *';
-        groupChorus.style.display = 'block';
-        populateChorusSelect();
-      } else {
-        lblName.innerText = 'الاسم الثلاثي للشماس / المخدوم *';
-        groupChorus.style.display = 'block';
-        populateChorusSelect();
-      }
+      const lbl = document.getElementById('lbl-name'), grp = document.getElementById('group-chorus');
+      if (role === 'admin') { lbl.innerText = 'الاسم الثلاثي للمسؤول *'; grp.style.display = 'none'; }
+      else { lbl.innerText = role === 'servant' ? 'الاسم الثلاثي للخادم *' : 'الاسم الثلاثي للشماس / المخدوم *'; grp.style.display = 'block'; populateChorusSelect(); }
     }
 
     function hideLoginError() {
@@ -1795,57 +1834,19 @@
 
     function handleLoginSubmit(e) {
       e.preventDefault();
-      hideLoginError();
-
+      hideLoginError(); hideLoginInfo();
       const name = safeText(document.getElementById('input-name').value);
-      const phone = normalizePhone(document.getElementById('input-phone').value);
-      const chorus = selectedRole !== 'admin' ? document.getElementById('select-chorus').value : 'المسؤولية العامة';
-
-      if (!name || !phone) return;
-
-      const existingUserKey = Object.keys(appData.registeredUsers).find(k => k === phone);
-
-      if (existingUserKey) {
-        const registered = appData.registeredUsers[existingUserKey];
-
-        if (registered.role !== selectedRole) {
-          showLoginError(`❌ عذراً! الحساب (${registered.name} - ${registered.phone}) مُسجّل سابقاً بدور [${roleNamesMap[registered.role]}] فقط، ولا يمكنه الدخول بدور [${roleNamesMap[selectedRole]}]! يرجى الدخول بدورك المسجل.`);
-          return;
-        }
-        registered.isOnline = true;
-        registered.lastActiveTime = new Date().toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' });
-        appData.currentUser = registered;
-      } else {
-        if (selectedRole === 'servant' || selectedRole === 'deacon' || Object.values(appData.registeredUsers).some(u => u.role === 'admin')) {
-          showLoginError(`❌ عذراً! الحساب (${name} - ${phone}) غير مسجل بالخدمة بعد! يجب أن يقوم مسؤول المنظومة بإضافة اسمك ورقم موبايلك أولاً لمنحك تصريح الدخول.`);
-          return;
-        }
-
-        const timeStr = new Date().toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' });
-        const newUser = {
-          name,
-          phone,
-          role: 'admin',
-          chorus: 'المسؤولية العامة',
-          regTime: timeStr,
-          checkedIn: false,
-          checkInTime: null,
-          isOnline: true,
-          lastActiveTime: timeStr
-        };
-        appData.registeredUsers[phone] = newUser;
-        appData.currentUser = newUser;
-      }
-
-      if (appData.currentUser.role === 'admin' && appData.choruses.length === 0) {
-        document.getElementById('screen-login').style.display = 'none';
-        document.getElementById('setup-admin-name').innerText = appData.currentUser.name;
-        document.getElementById('screen-admin-setup').style.display = 'block';
-        generateChorusInputs();
-        return;
-      }
-
-      showDashboard();
+      const code = normCode(document.getElementById('input-code').value);
+      if (!name || !code) return;
+      const wait = loginBlockedSecs();
+      if (wait) { showLoginError('⏳ محاولات غلط كتير. استنى ' + wait + ' ثانية وجرب تاني.'); return; }
+      const key = normName(name);
+      const user = Object.values(appData.registeredUsers).filter(u => normName(u.name) === key).find(u => verifyUserCode(u, code));
+      if (user) { loginFails.length = 0; document.getElementById('input-code').value = ''; finishLogin(user, !user.codeHash || user.mustChange); return; }
+      const req = (appData.accessRequests || []).find(r => normName(r.name) === key && hashCode(code, r.salt) === r.codeHash);
+      if (req) { showLoginError(req.status === 'rejected' ? '❌ المسؤول رفض طلب انضمامك. كلّمه لو ده بالغلط.' : '⏳ طلبك لسه مستني موافقة المسؤول. ادخل تاني بعد ما يوافق.'); return; }
+      loginFails.push(Date.now());
+      showLoginError('❌ الاسم أو الكود غير صحيح. لو لسه جديد دوس "طلب انضمام جديد".');
     }
 
     function generateChorusInputs() {
@@ -1917,26 +1918,15 @@
     }
 
     function promptAddQuickDeacon() {
-      const name = prompt('أدخل الاسم الثلاثي للشماس الجديد:');
+      const name = safeText(prompt('أدخل الاسم الثلاثي للشماس الجديد:') || '');
       if (!name) return;
-      const phone = normalizePhone(prompt('أدخل رقم الموبايل:'));
-      if (!phone) return;
+      if (Object.values(appData.registeredUsers).some(u => normName(u.name) === normName(name))) { alert('❌ الاسم ده مسجل بالفعل. ضيف حرف أو رقم مميز.'); return; }
       const chorus = appData.activeChorusFilter || (appData.choruses[0] || 'خورس 1');
-
-      if (appData.registeredUsers[phone]) {
-        alert('❌ رقم الموبايل ده مسجل بالفعل للحساب (' + appData.registeredUsers[phone].name + ').');
-        return;
-      }
-      appData.registeredUsers[phone] = {
-        name,
-        phone,
-        role: 'deacon',
-        chorus,
-        regTime: new Date().toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' }),
-        checkedIn: true,
-        checkInTime: new Date().toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' })
-      };
-      alert(`تم إضافة الشماس ${name} ورصد حضوره فوراً في ${chorus}!`);
+      const id = genUserId(), code = randomCode(), t = new Date().toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' });
+      const u = { name, phone: id, role: 'deacon', chorus, regTime: t, checkedIn: true, checkInTime: t };
+      setUserCode(u, code, true);
+      appData.registeredUsers[id] = u;
+      alert('تم إضافة الشماس ' + name + ' ورصد حضوره فوراً في ' + chorus + '!\n\nكود الدخول المؤقت: ' + code + '\nابعته له، وهيغيّره أول ما يدخل.');
       renderAllViews();
     }
 
@@ -2033,6 +2023,7 @@
           { id: 'admin-chorus-stats', icon: 'fa-chart-pie', label: '📊 إحصائيات كل خورس', badge: 'مستقل', badgeClass: 'gold' },
           { id: 'admin-notifs', icon: 'fa-chart-line', label: '📊 إحصائيات العامة', badge: null },
           { id: 'admin-users-view', icon: 'fa-users-viewfinder', label: '👥 دليل ومراقبة المستخدمين', badge: onlineCount > 0 ? `${onlineCount} متصل` : null, badgeClass: 'green' },
+          { id: 'admin-access-requests', icon: 'fa-user-check', label: '📥 طلبات الانضمام', badge: ((appData.accessRequests || []).filter(r => r.status === 'pending').length) || null, badgeClass: 'gold' },
           { id: 'admin-live-activity', icon: 'fa-satellite-dish', label: '📡 النشاط المباشر', badge: null },
           { id: 'admin-liturgy-org', icon: 'fa-sitemap', label: '⛪ تنظيم القداس والتكليفات', badge: null },
           { id: 'admin-apologies', icon: 'fa-hands-praying', label: '🙏 اعتذارات الخورسات', badge: approvedApologiesCount > 0 ? `${approvedApologiesCount} معتمد` : null, badgeClass: 'green' },
@@ -2439,7 +2430,7 @@
           <tr>
             <td>
               <strong>${u.name}</strong><br>
-              <span style="font-size: 12px; color: var(--muted);"><i class="fa-solid fa-phone"></i> ${u.phone}</span>
+              <span style="font-size: 12px; color: var(--muted);">${contactLabel(u)}</span>
             </td>
             <td><span class="badge badge-locked">${roleNamesMap[u.role]}</span></td>
             <td><span class="chorus-tag-badge">${u.chorus}</span></td>
@@ -2450,6 +2441,9 @@
             <td style="display: flex; gap: 6px; flex-wrap: wrap; align-items: center;">
               <button class="btn-secondary" style="padding: 6px 10px; font-size: 12px;" onclick="previewUserScreen('${u.phone}')" title="معاينة الشاشة">
                 <i class="fa-solid fa-eye"></i> معاينة
+              </button>
+              <button class="btn-secondary" style="padding: 6px 10px; font-size: 12px;" onclick="resetUserCode('${u.phone}')" title="كود جديد">
+                <i class="fa-solid fa-key"></i> كود جديد
               </button>
               <button style="padding: 6px 10px; font-size: 12px; background: #dc2626; color: white; border: none; border-radius: 6px; cursor: pointer; font-weight: 700; display: inline-flex; align-items: center; gap: 4px;" onclick="deleteRegisteredUser('${u.phone}')" title="حذف هذا المستخدم من المنظومة">
                 <i class="fa-solid fa-user-xmark"></i> حذف
@@ -3106,7 +3100,7 @@
           return `
             <tr>
               <td><strong>${u.name}</strong></td>
-              <td><span style="font-size: 12px; color: var(--muted);"><i class="fa-solid fa-phone"></i> ${u.phone}</span></td>
+              <td><span style="font-size: 12px; color: var(--muted);">${isGenId(u.phone) ? '—' : '<i class="fa-solid fa-phone"></i> ' + u.phone}</span></td>
               <td><span class="chorus-tag-badge">${u.chorus}</span></td>
               <td><span class="badge badge-locked" style="background: #f0fdf4; color: #166534;"><i class="fa-solid fa-location-dot"></i> ${loc}</span></td>
               <td>
@@ -3143,39 +3137,22 @@
       e.preventDefault();
       const name = safeText(document.getElementById('add-user-name').value);
       const phone = normalizePhone(document.getElementById('add-user-phone').value);
+      const typed = normCode(document.getElementById('add-user-code').value);
       const role = document.getElementById('add-user-role').value;
       const chorusSelect = document.getElementById('add-user-chorus');
       const chorus = role !== 'admin' ? (chorusSelect ? chorusSelect.value : 'خورس 1') : 'المسؤولية العامة';
-
-      if (!name || !phone) return;
-
-      if (appData.registeredUsers[phone]) {
-        alert(`❌ عذراً! رقم الموبايل (${phone}) مُسجّل بالفعل للحساب (${appData.registeredUsers[phone].name}).`);
-        return;
-      }
-
-      const timeStr = new Date().toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' });
-      appData.registeredUsers[phone] = {
-        name,
-        phone,
-        role,
-        chorus,
-        regTime: timeStr,
-        checkedIn: false,
-        checkInTime: null,
-        isOnline: false,
-        lastActiveTime: null
-      };
-
-      alert(`✅ تم إضافة الحساب بنجاح!
-الاسم: ${name}
-الدور: ${roleNamesMap[role]}
-الخورس: ${chorus}
-
-يمكن للـ [${roleNamesMap[role]}] الآن تسجيل الدخول مباشرة بالاسم ورقم الموبايل ✓`);
-
+      if (!name) return;
+      if (typed && typed.length < CODE_MIN) { alert('❌ الكود لازم يكون ' + CODE_MIN + ' حروف أو أرقام على الأقل.'); return; }
+      if (Object.values(appData.registeredUsers).some(u => normName(u.name) === normName(name))) { alert('❌ الاسم ده مسجل بالفعل. ضيف حرف أو رقم مميز عشان الدخول بالاسم والكود مايتلخبطش.'); return; }
+      if (phone && appData.registeredUsers[phone]) { alert('❌ رقم الموبايل (' + phone + ') مُسجّل بالفعل للحساب (' + appData.registeredUsers[phone].name + ').'); return; }
+      const id = phone || genUserId(), code = typed || randomCode(), timeStr = new Date().toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' });
+      const u = { name, phone: id, role, chorus, regTime: timeStr, checkedIn: false, checkInTime: null, isOnline: false, lastActiveTime: null };
+      setUserCode(u, code, true);
+      appData.registeredUsers[id] = u;
+      alert('✅ تم إضافة الحساب بنجاح!\nالاسم: ' + name + '\nالدور: ' + roleNamesMap[role] + '\nالخورس: ' + chorus + '\n\nكود الدخول المؤقت: ' + code + '\nابعته للشخص، وهيغيّره أول ما يدخل. (الكود ده مش هيظهر لك تاني.)');
       document.getElementById('add-user-name').value = '';
       document.getElementById('add-user-phone').value = '';
+      document.getElementById('add-user-code').value = '';
       renderAllViews();
     }
 
@@ -4086,7 +4063,7 @@
     function saveAppData() {
       try {
         const snap = Object.assign({}, appData, { currentUser: null });
-        snap._sessionPhone = window.__impBy || (appData.currentUser ? appData.currentUser.phone : null);
+        snap._sessionPhone = window.__impBy || (appData.currentUser && !window.__pendingCode ? appData.currentUser.phone : null);
         localStorage.setItem(STORAGE_KEY, JSON.stringify({ v: 1, savedAt: Date.now(), data: snap }));
       } catch (e) { /* التخزين غير متاح أو ممتلئ */ }
     }
@@ -4095,7 +4072,7 @@
       const session = clean._sessionPhone;
       delete clean._sessionPhone; delete clean.currentUser;
       Object.keys(clean).forEach(k => { appData[k] = clean[k]; });
-      ['choruses', 'liturgies', 'hymns', 'meetings', 'apologies', 'notifications', 'attendanceHistory', 'auditLog'].forEach(k => { if (!Array.isArray(appData[k])) appData[k] = []; });
+      ['choruses', 'liturgies', 'hymns', 'meetings', 'apologies', 'notifications', 'attendanceHistory', 'auditLog', 'accessRequests'].forEach(k => { if (!Array.isArray(appData[k])) appData[k] = []; });
       ['registeredUsers', 'userHymnProgress', 'liturgyOrgPlans', 'chorusLocations', 'appMeta'].forEach(k => { if (!appData[k] || typeof appData[k] !== 'object') appData[k] = {}; });
       Object.values(appData.registeredUsers).forEach(u => { u.isOnline = false; });
       return session;
@@ -4301,7 +4278,7 @@
 
     // ===== المزامنة السحابية (Firebase Realtime Database - REST) =====
     const CLOUD_CFG_KEY = 'niangelos_cloud_cfg', CLOUD_BASE_KEY = 'niangelos_cloud_base_v1';
-    const CLOUD_ARRAYS = ['liturgies', 'hymns', 'meetings', 'apologies', 'notifications', 'attendanceHistory', 'auditLog'];
+    const CLOUD_ARRAYS = ['liturgies', 'hymns', 'meetings', 'apologies', 'notifications', 'attendanceHistory', 'auditLog', 'accessRequests'];
     const CLOUD_OBJECTS = ['registeredUsers', 'userHymnProgress', 'liturgyOrgPlans', 'chorusLocations', 'appMeta'];
     const cloud = { cfg: null, busy: false, pending: false, es: null, status: 'off', lastOk: '', lastSnap: '', timers: [] };
 
@@ -4920,6 +4897,222 @@
       const _l4 = logout;
       logout = function () { if (!window.__impBy) unregisterPush(); _l4(); };
       setInterval(() => { if (appData.currentUser && !window.__impBy) registerPush(); }, 6 * 3600 * 1000);
+    })();
+
+
+    // ===== الدخول بالاسم والكود + موافقة المسؤول =====
+    const CODE_MIN = 6;
+    window.reqRole = 'deacon'; window.__pendingCode = false;
+    const loginFails = [];
+    const SHA256_K = new Uint32Array([0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2]);
+    function sha256hex(str) {
+      const bin = unescape(encodeURIComponent(str)), l = bin.length, nb = ((l + 9 + 63) >> 6) << 6, buf = new Uint8Array(nb);
+      for (let i = 0; i < l; i++) buf[i] = bin.charCodeAt(i);
+      buf[l] = 0x80;
+      const dv = new DataView(buf.buffer), bits = l * 8;
+      dv.setUint32(nb - 4, bits >>> 0); dv.setUint32(nb - 8, Math.floor(bits / 4294967296));
+      let h0 = 0x6a09e667, h1 = 0xbb67ae85, h2 = 0x3c6ef372, h3 = 0xa54ff53a, h4 = 0x510e527f, h5 = 0x9b05688c, h6 = 0x1f83d9ab, h7 = 0x5be0cd19;
+      const w = new Uint32Array(64);
+      for (let off = 0; off < nb; off += 64) {
+        for (let i = 0; i < 16; i++) w[i] = dv.getUint32(off + i * 4);
+        for (let i = 16; i < 64; i++) {
+          const x = w[i - 15], y = w[i - 2];
+          const s0 = ((x >>> 7) | (x << 25)) ^ ((x >>> 18) | (x << 14)) ^ (x >>> 3);
+          const s1 = ((y >>> 17) | (y << 15)) ^ ((y >>> 19) | (y << 13)) ^ (y >>> 10);
+          w[i] = (w[i - 16] + s0 + w[i - 7] + s1) | 0;
+        }
+        let a = h0, b = h1, c = h2, d = h3, e = h4, f = h5, g = h6, h = h7;
+        for (let i = 0; i < 64; i++) {
+          const S1 = ((e >>> 6) | (e << 26)) ^ ((e >>> 11) | (e << 21)) ^ ((e >>> 25) | (e << 7));
+          const t1 = (h + S1 + ((e & f) ^ (~e & g)) + SHA256_K[i] + w[i]) | 0;
+          const S0 = ((a >>> 2) | (a << 30)) ^ ((a >>> 13) | (a << 19)) ^ ((a >>> 22) | (a << 10));
+          const t2 = (S0 + ((a & b) ^ (a & c) ^ (b & c))) | 0;
+          h = g; g = f; f = e; e = (d + t1) | 0; d = c; c = b; b = a; a = (t1 + t2) | 0;
+        }
+        h0 = (h0 + a) | 0; h1 = (h1 + b) | 0; h2 = (h2 + c) | 0; h3 = (h3 + d) | 0; h4 = (h4 + e) | 0; h5 = (h5 + f) | 0; h6 = (h6 + g) | 0; h7 = (h7 + h) | 0;
+      }
+      return [h0, h1, h2, h3, h4, h5, h6, h7].map(x => (x >>> 0).toString(16).padStart(8, '0')).join('');
+    }
+    function hashCode(code, salt) { let h = sha256hex(salt + ':' + code); for (let i = 0; i < 3000; i++) h = sha256hex(h + salt + code); return h; }
+    function normName(s) { return String(s || '').replace(/[\u064B-\u065F\u0670]/g, '').replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/\s+/g, ' ').trim().toLowerCase(); }
+    function normCode(s) { return String(s || '').replace(/[٠-٩]/g, c => String(c.charCodeAt(0) - 0x0660)).replace(/[۰-۹]/g, c => String(c.charCodeAt(0) - 0x06F0)).replace(/\s+/g, '').toLowerCase(); }
+    function randHex(n) { const a = new Uint8Array(n); (window.crypto || window.msCrypto).getRandomValues(a); return Array.from(a, b => b.toString(16).padStart(2, '0')).join(''); }
+    function randomCode() { const a = new Uint32Array(1); (window.crypto || window.msCrypto).getRandomValues(a); return String(100000 + (a[0] % 900000)); }
+    function genUserId() { let id; do { id = 'u' + randHex(4); } while (appData.registeredUsers[id]); return id; }
+    const isGenId = id => /^u[0-9a-f]{8}$/.test(String(id));
+    function setUserCode(u, code, mustChange) { u.salt = randHex(8); u.codeHash = hashCode(normCode(code), u.salt); u.mustChange = !!mustChange; }
+    function verifyUserCode(u, code) {
+      const c = normCode(code);
+      if (u.codeHash) return hashCode(c, u.salt) === u.codeHash;
+      return !!u.phone && !isGenId(u.phone) && c === normCode(u.phone);      // حسابات قديمة: الكود المؤقت = رقم الموبايل
+    }
+    function contactLabel(u) {
+      const kind = u.codeHash ? (u.mustChange ? '⚠️ كود مؤقت' : '🔑 كود سري') : '⚠️ لسه ماعملش كود';
+      return (isGenId(u.phone) ? '' : '<i class="fa-solid fa-phone"></i> ' + escH(u.phone) + ' • ') + kind;
+    }
+    function loginBlockedSecs() {
+      const now = Date.now(); while (loginFails.length && now - loginFails[0] > 5 * 60 * 1000) loginFails.shift();
+      if (loginFails.length >= 5) { const left = 60000 - (now - loginFails[loginFails.length - 1]); if (left > 0) return Math.ceil(left / 1000); }
+      return 0;
+    }
+    function showLoginInfo(msg) { const b = document.getElementById('login-info-banner'); if (b) { b.innerText = msg; b.style.display = 'block'; } }
+    function hideLoginInfo() { const b = document.getElementById('login-info-banner'); if (b) { b.style.display = 'none'; b.innerText = ''; } }
+    function adminExists() { return Object.values(appData.registeredUsers).some(u => u.role === 'admin'); }
+
+    function showLoginMode(mode) {
+      hideLoginError(); hideLoginInfo();
+      document.getElementById('form-login').style.display = mode === 'login' ? 'block' : 'none';
+      document.getElementById('form-request').style.display = mode === 'request' ? 'block' : 'none';
+      document.getElementById('mode-btn-login').classList.toggle('active', mode === 'login');
+      document.getElementById('mode-btn-request').classList.toggle('active', mode === 'request');
+      if (mode === 'request') {
+        const adminBtn = document.getElementById('role-btn-admin');
+        if (adminBtn) adminBtn.style.display = adminExists() ? 'none' : '';
+        let r0 = window.reqRole || 'deacon';
+        if (adminExists() && r0 === 'admin') r0 = 'deacon';
+        if (!adminExists() && Object.keys(appData.registeredUsers).length === 0) r0 = 'admin';
+        selectRole(r0, null);
+      }
+    }
+
+    function enterApp() {
+      const u = appData.currentUser;
+      if (u.role === 'admin' && appData.choruses.length === 0) {
+        document.getElementById('screen-login').style.display = 'none';
+        document.getElementById('setup-admin-name').innerText = u.name;
+        document.getElementById('screen-admin-setup').style.display = 'block';
+        generateChorusInputs();
+        return;
+      }
+      showDashboard();
+    }
+    function finishLogin(user, mustSetCode) {
+      user.isOnline = true;
+      user.lastActiveTime = new Date().toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' });
+      appData.currentUser = user;
+      if (mustSetCode) { window.__pendingCode = true; openCodeModal(true); return; }
+      enterApp();
+    }
+
+    // ---- طلب انضمام
+    function handleAccessRequest(e) {
+      e.preventDefault();
+      if (cloud.cfg && window.reqRole === 'admin') cloudSync().then(doAccessRequest); else doAccessRequest();
+    }
+    function doAccessRequest() {
+      hideLoginError(); hideLoginInfo();
+      const role = window.reqRole || 'deacon';
+      const name = safeText(document.getElementById('req-name').value);
+      const phone = normalizePhone(document.getElementById('req-phone').value);
+      const c1 = normCode(document.getElementById('req-code').value), c2 = normCode(document.getElementById('req-code2').value);
+      const chorus = role !== 'admin' ? (document.getElementById('select-chorus').value || 'خورس 1') : 'المسؤولية العامة';
+      if (!name) { showLoginError('❌ اكتب اسمك.'); return; }
+      if (c1.length < CODE_MIN) { showLoginError('❌ الكود لازم يكون ' + CODE_MIN + ' حروف أو أرقام على الأقل.'); return; }
+      if (c1 !== c2) { showLoginError('❌ الكودين مش متطابقين.'); return; }
+      const key = normName(name);
+      if (Object.values(appData.registeredUsers).some(u => normName(u.name) === key)) { showLoginError('❌ الاسم ده مسجل بالفعل. لو ده حسابك ادخل بالكود، ولو شخص تاني ضيف حرف مميز لاسمك.'); return; }
+      if ((appData.accessRequests || []).some(r => normName(r.name) === key)) { showLoginError('⏳ في طلب بنفس الاسم مستني موافقة المسؤول.'); return; }
+      if (phone && appData.registeredUsers[phone]) { showLoginError('❌ رقم الموبايل ده مسجل بالفعل.'); return; }
+      const timeStr = new Date().toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' });
+      if (role === 'admin') {
+        if (adminExists()) { showLoginError('❌ في مسؤول مسجل بالفعل. اطلب الانضمام كخادم أو شماس.'); return; }
+        const id = phone || genUserId();
+        const u = { name, phone: id, role: 'admin', chorus, regTime: timeStr, checkedIn: false, checkInTime: null, isOnline: true, lastActiveTime: timeStr };
+        setUserCode(u, c1, false);
+        appData.registeredUsers[id] = u;
+        finishLogin(u, false);
+        return;
+      }
+      const r = { id: 'r' + Date.now(), name, role, chorus, phone: phone || '', status: 'pending', time: timeStr };
+      r.salt = randHex(8); r.codeHash = hashCode(c1, r.salt);
+      if (!Array.isArray(appData.accessRequests)) appData.accessRequests = [];
+      appData.accessRequests.push(r);
+      pushNotif({ title: '📥 طلب انضمام جديد', body: name + ' بيطلب الانضمام كـ ' + roleNamesMap[role] + (role !== 'admin' ? ' (' + chorus + ')' : '') + '. راجع تاب طلبات الانضمام.', target: 'admins' });
+      ['req-name', 'req-phone', 'req-code', 'req-code2'].forEach(id => { document.getElementById(id).value = ''; });
+      showLoginMode('login');
+      showLoginInfo('✅ تم إرسال طلبك للمسؤول. بعد ما يوافق، ادخل باسمك والكود اللي اخترته.');
+      if (cloud.cfg) cloudSync();
+    }
+
+    // ---- شاشة تغيير الكود
+    function openCodeModal(force) {
+      const u = appData.currentUser; if (!u) return;
+      window.__codeForce = !!force;
+      document.getElementById('code-modal-title').innerHTML = force ? '<i class="fa-solid fa-key"></i> اختار كود سري جديد' : '<i class="fa-solid fa-key"></i> تغيير الكود السري';
+      document.getElementById('code-modal-hint').textContent = force ? 'الكود الحالي مؤقت. اختار كود خاص بيك (6 حروف أو أرقام على الأقل) وماتقولوش لحد.' : '';
+      document.getElementById('code-old-group').style.display = force ? 'none' : 'block';
+      document.getElementById('code-cancel-btn').textContent = force ? 'رجوع' : 'إلغاء';
+      ['code-old', 'code-new', 'code-new2'].forEach(id => { document.getElementById(id).value = ''; });
+      document.getElementById('code-modal-err').style.display = 'none';
+      document.getElementById('code-modal').style.display = 'flex';
+    }
+    function closeCodeModal() {
+      document.getElementById('code-modal').style.display = 'none';
+      if (window.__codeForce && window.__pendingCode) { window.__pendingCode = false; window.__codeForce = false; const u = appData.currentUser; if (u) u.isOnline = false; appData.currentUser = null; }
+    }
+    function saveNewCode() {
+      const u = appData.currentUser; if (!u) return;
+      const err = m => { const b = document.getElementById('code-modal-err'); b.innerText = m; b.style.display = 'block'; };
+      const oldC = normCode(document.getElementById('code-old').value), n1 = normCode(document.getElementById('code-new').value), n2 = normCode(document.getElementById('code-new2').value);
+      if (!window.__codeForce && !verifyUserCode(u, oldC)) { err('❌ الكود الحالي غلط.'); return; }
+      if (n1.length < CODE_MIN) { err('❌ الكود لازم يكون ' + CODE_MIN + ' حروف أو أرقام على الأقل.'); return; }
+      if (n1 !== n2) { err('❌ الكودين مش متطابقين.'); return; }
+      if (u.codeHash && verifyUserCode(u, n1)) { err('❌ اختار كود مختلف عن الحالي.'); return; }
+      if (!u.codeHash && n1 === normCode(u.phone)) { err('❌ ماينفعش الكود يكون رقم الموبايل.'); return; }
+      setUserCode(u, n1, false);
+      document.getElementById('code-modal').style.display = 'none';
+      const force = window.__codeForce; window.__codeForce = false;
+      if (force && window.__pendingCode) { window.__pendingCode = false; enterApp(); }
+      else showToast('✅ تم تغيير الكود السري.');
+    }
+    function resetUserCode(id) {
+      const me = appData.currentUser, u = appData.registeredUsers[id];
+      if (!me || me.role !== 'admin' || !u) return;
+      if (!confirm('هتعمل كود مؤقت جديد لـ ' + u.name + '، والكود القديم هيتلغي. تكمل؟')) return;
+      const code = randomCode(); setUserCode(u, code, true);
+      alert('🔑 الكود المؤقت الجديد لـ ' + u.name + ':\n\n' + code + '\n\nابعته له، وهيغيّره أول ما يدخل. (مش هيظهر لك تاني.)');
+      renderAllViews();
+    }
+
+    // ---- شاشة المسؤول: طلبات الانضمام
+    function renderAccessRequests() {
+      const reqs = appData.accessRequests || [], pending = reqs.filter(r => r.status === 'pending'), rejected = reqs.filter(r => r.status === 'rejected');
+      const btn = document.querySelector('.tab-btn[onclick*="admin-access-requests"]');
+      if (btn) { let pill = btn.querySelector('.tab-badge-pill'); if (pending.length) { if (!pill) { pill = document.createElement('span'); pill.className = 'tab-badge-pill gold'; btn.appendChild(pill); } pill.textContent = pending.length; } else if (pill) pill.remove(); }
+      const box = document.getElementById('access-requests-box'); if (!box) return;
+      const me = appData.currentUser; if (!me || me.role !== 'admin') { box.innerHTML = ''; return; }
+      let html = pending.length ? pending.map(r => '<div style="border:1px solid var(--border);border-radius:12px;padding:12px;margin-bottom:10px;background:var(--surface);">' +
+        '<strong>' + escH(r.name) + '</strong> <span class="badge badge-locked">' + escH(roleNamesMap[r.role] || r.role) + '</span>' +
+        '<div style="font-size:12px;color:var(--muted);margin:6px 0;">' + (r.phone ? '📞 ' + escH(r.phone) + ' • ' : '') + '🕒 ' + escH(r.time || '') + '</div>' +
+        (r.role !== 'admin' ? '<div class="form-group" style="margin-bottom:8px;"><label style="font-size:12px;">الخورس</label><select id="req-chorus-' + escH(r.id) + '">' + appData.choruses.map(c => '<option value="' + escH(c) + '"' + (c === r.chorus ? ' selected' : '') + '>' + escH(c) + '</option>').join('') + '</select></div>' : '') +
+        '<div style="display:flex;gap:8px;flex-wrap:wrap;"><button type="button" class="btn-secondary" style="background:#16a34a;color:#fff;" onclick="approveRequest(\'' + escH(r.id) + '\')">✅ موافقة</button>' +
+        '<button type="button" class="btn-secondary" style="background:#dc2626;color:#fff;" onclick="rejectRequest(\'' + escH(r.id) + '\')">❌ رفض</button></div></div>').join('') : '<div class="empty-msg">مفيش طلبات انضمام مستنية موافقة.</div>';
+      if (rejected.length) html += '<h4 style="margin:16px 0 8px;color:var(--primary);">الطلبات المرفوضة</h4>' + rejected.map(r => '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--border);font-size:13px;"><span>' + escH(r.name) + ' (' + escH(roleNamesMap[r.role] || r.role) + ')</span><button type="button" class="btn-secondary" style="padding:4px 10px;font-size:12px;" onclick="deleteRequest(\'' + escH(r.id) + '\')">مسح</button></div>').join('');
+      box.innerHTML = html;
+    }
+    function approveRequest(id) {
+      const me = appData.currentUser; if (!me || me.role !== 'admin') return;
+      const r = (appData.accessRequests || []).find(x => x.id === id); if (!r) return;
+      if (Object.values(appData.registeredUsers).some(u => normName(u.name) === normName(r.name))) { alert('❌ في حساب بنفس الاسم بالفعل. ارفض الطلب وخلّيه يقدّم باسم مميز.'); return; }
+      const sel = document.getElementById('req-chorus-' + id), chorus = r.role === 'admin' ? 'المسؤولية العامة' : (sel ? sel.value : r.chorus);
+      const uid = (r.phone && !appData.registeredUsers[r.phone]) ? r.phone : genUserId();
+      appData.registeredUsers[uid] = { name: r.name, phone: uid, role: r.role, chorus, regTime: new Date().toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' }), checkedIn: false, checkInTime: null, isOnline: false, lastActiveTime: null, salt: r.salt, codeHash: r.codeHash, mustChange: false };
+      appData.accessRequests = appData.accessRequests.filter(x => x.id !== id);
+      alert('✅ تمت الموافقة على ' + r.name + '. يقدر يدخل دلوقتي باسمه والكود اللي اختاره.');
+      renderAllViews();
+    }
+    function rejectRequest(id) {
+      const me = appData.currentUser; if (!me || me.role !== 'admin') return;
+      const r = (appData.accessRequests || []).find(x => x.id === id); if (!r) return;
+      if (!confirm('رفض طلب ' + r.name + '؟')) return;
+      r.status = 'rejected'; renderAllViews();
+    }
+    function deleteRequest(id) { appData.accessRequests = (appData.accessRequests || []).filter(x => x.id !== id); renderAllViews(); }
+    (function wrapRequests() {
+      const _r5 = renderAllViews;
+      renderAllViews = function () { _r5(); renderAccessRequests(); };
+      const _open5 = openTabPanel;
+      openTabPanel = function (id) { _open5(id); if (id === 'admin-access-requests') renderAccessRequests(); };
     })();
 
     // ===== تشغيل أولي: استرجاع البيانات والجلسة =====
