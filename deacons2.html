@@ -1156,11 +1156,12 @@
                     <th>اسم اللحن / المرد الطقسي</th>
                     <th>المناسبة الطقسية</th>
                     <th>الخورس المخصص له</th>
-                    <th>إجراء المسؤول</th>
+                    <th>الظهور للشمامسة</th>
+                  <th>إجراء المسؤول</th>
                   </tr>
                 </thead>
                 <tbody id="table-admin-hymns-list">
-                  <tr><td colspan="4" class="empty-msg">لا توجد ألحان مضافة بعد. قم بإضافة أول لحن أعلاه.</td></tr>
+                  <tr><td colspan="5" class="empty-msg">لا توجد ألحان مضافة بعد. قم بإضافة أول لحن أعلاه.</td></tr>
                 </tbody>
               </table>
             </div>
@@ -1430,6 +1431,28 @@
         </div>
 
         <!-- Servant Tab 3: Hymn Recitation & Progress -->
+        <div id="panel-servant-hymn-visibility" class="tab-panel">
+          <div class="card">
+            <div class="card-header">
+              <div class="card-title"><i class="fa-solid fa-eye"></i> التحكم في ظهور ألحان خورسك للشمامسة</div>
+            </div>
+            <div class="alert-info" style="margin-bottom:12px;">اللحن <strong>الظاهر</strong> بيشوفه الشمامسة في تاب ألحانهم ويتحسب في تسميعهم. اللحن <strong>المخفي</strong> بيختفي منهم لحد ما تظهره تاني.</div>
+            <div class="table-responsive">
+              <table>
+                <thead>
+                  <tr>
+                    <th>اسم اللحن</th>
+                    <th>المناسبة</th>
+                    <th>الحالة</th>
+                    <th>إجراء</th>
+                  </tr>
+                </thead>
+                <tbody id="table-servant-hymn-visibility"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
         <div id="panel-servant-hymn-recitation" class="tab-panel">
           <div class="card">
             <div class="card-header">
@@ -2005,6 +2028,7 @@
       const onlineCount = Object.values(appData.registeredUsers).filter(u => u.isOnline).length;
       const notifsCount = appData.broadcastNotifs ? appData.broadcastNotifs.length : 0;
       const hymnsCount = appData.hymns ? appData.hymns.length : 0;
+      const hymnsCountDeacon = appData.currentUser ? (appData.hymns || []).filter(h => h.chorus === appData.currentUser.chorus && !h.hidden).length : 0;
       const liturgiesCount = appData.liturgies ? appData.liturgies.length : 0;
 
       // Apology badges
@@ -2038,6 +2062,7 @@
           { id: 'servant-attendance', icon: 'fa-clipboard-user', label: '📝 رصد غياب المخدومين', badge: null },
           { id: 'servant-liturgy-org', icon: 'fa-sitemap', label: '⛪ تنظيم القداس والتكليفات', badge: null },
           { id: 'servant-apologies', icon: 'fa-hands-praying', label: '🙏 اعتذارات الخورس', badge: servantPendingApologiesCount > 0 ? `⏳ ${servantPendingApologiesCount}` : null, badgeClass: 'red' },
+          { id: 'servant-hymn-visibility', icon: 'fa-eye', label: '👁️ ظهور الألحان', badge: null },
           { id: 'servant-hymn-recitation', icon: 'fa-book-open-reader', label: '🎶 تسميع الألحان', badge: null },
           { id: 'servant-meetings', icon: 'fa-users-gear', label: '👥 اجتماعات البروفات', badge: null },
           { id: 'servant-attendance-history', icon: 'fa-clock-rotate-left', label: '🗂️ تاب الحضور القديم', badge: null },
@@ -2059,7 +2084,7 @@
           { id: 'deacon-liturgy-org', icon: 'fa-scroll', label: '📜 دوري وتكليفي بالقداس', badge: hasDeaconRole ? '⭐ تكليف' : null, badgeClass: 'gold' },
           { id: 'deacon-apologies', icon: 'fa-hands-praying', label: '🙏 تقديم اعتذار عن الحضور', badge: deaconApologiesCount > 0 ? `${deaconApologiesCount}` : null, badgeClass: 'gold' },
           { id: 'deacon-card', icon: 'fa-id-card', label: '🪪 حالة حضوري الشخصية', badge: null },
-          { id: 'deacon-hymns', icon: 'fa-music', label: '🎵 ألحان ومردات خوارسي', badge: hymnsCount > 0 ? `${hymnsCount}` : null, badgeClass: 'gold' },
+          { id: 'deacon-hymns', icon: 'fa-music', label: '🎵 ألحان ومردات خوارسي', badge: hymnsCountDeacon > 0 ? `${hymnsCountDeacon}` : null, badgeClass: 'gold' },
           { id: 'deacon-liturgies', icon: 'fa-calendar-days', label: '📅 جدول القداسات المكلف بها', badge: null },
           { id: 'deacon-notifs', icon: 'fa-bell', label: '🔔 الإشعارات', badge: null }
         ];
@@ -2413,7 +2438,7 @@
         // Calculate user summary progress
         let hymnsSummary = 'غير مخصص';
         if (u.role === 'deacon') {
-          const assignedHymns = appData.hymns.filter(h => h.chorus === u.chorus);
+          const assignedHymns = appData.hymns.filter(h => h.chorus === u.chorus && !h.hidden);
           if (assignedHymns.length === 0) {
             hymnsSummary = 'لا توجد ألحان للخورس';
           } else {
@@ -2515,7 +2540,7 @@
         `;
 
         // 4. Hymns Progress Table in User Screen
-        const myHymns = appData.hymns.filter(h => h.chorus === user.chorus);
+        const myHymns = appData.hymns.filter(h => h.chorus === user.chorus && !h.hidden);
         bodyHtml += `
           <div style="margin-bottom: 15px;">
             <h4 style="font-family: 'Amiri', serif; font-size: 18px; color: var(--primary); margin-bottom: 8px;"><i class="fa-solid fa-music"></i> الألحان المقررة في حسابه وحالة تسميعها:</h4>
@@ -2991,7 +3016,7 @@
       // Hymns completion average
       let totalHymnsRatioSum = 0;
       filteredDeacons.forEach(u => {
-        const assignedHymns = appData.hymns.filter(h => h.chorus === u.chorus);
+        const assignedHymns = appData.hymns.filter(h => h.chorus === u.chorus && !h.hidden);
         if (assignedHymns.length > 0) {
           const done = assignedHymns.filter(h => appData.userHymnProgress[u.name] && appData.userHymnProgress[u.name][h.id] === 'أتم الحفظ ✓').length;
           totalHymnsRatioSum += (done / assignedHymns.length);
@@ -3050,7 +3075,7 @@
 
           let cHymnSum = 0;
           cDeacons.forEach(u => {
-            const assignedHymns = appData.hymns.filter(h => h.chorus === u.chorus);
+            const assignedHymns = appData.hymns.filter(h => h.chorus === u.chorus && !h.hidden);
             if (assignedHymns.length > 0) {
               const done = assignedHymns.filter(h => appData.userHymnProgress[u.name] && appData.userHymnProgress[u.name][h.id] === 'أتم الحفظ ✓').length;
               cHymnSum += (done / assignedHymns.length);
@@ -3090,7 +3115,7 @@
           const loc = (appData.chorusLocations && appData.chorusLocations[u.chorus]) || 'صحن الكنيسة';
           const userApology = (appData.apologies || []).find(a => (a.deaconPhone === u.phone || a.deaconName === u.name) && a.status === 'approved');
 
-          const assignedHymns = appData.hymns.filter(h => h.chorus === u.chorus);
+          const assignedHymns = appData.hymns.filter(h => h.chorus === u.chorus && !h.hidden);
           let hymnText = 'لا ألحان';
           if (assignedHymns.length > 0) {
             const done = assignedHymns.filter(h => appData.userHymnProgress[u.name] && appData.userHymnProgress[u.name][h.id] === 'أتم الحفظ ✓').length;
@@ -3454,13 +3479,17 @@
       const adminHymnsTable = document.getElementById('table-admin-hymns-list');
       if (adminHymnsTable) {
         if (appData.hymns.length === 0) {
-          adminHymnsTable.innerHTML = '<tr><td colspan="4" class="empty-msg">لا توجد ألحان مضافة بعد. قم بإضافة أول لحن أعلاه.</td></tr>';
+          adminHymnsTable.innerHTML = '<tr><td colspan="5" class="empty-msg">لا توجد ألحان مضافة بعد. قم بإضافة أول لحن أعلاه.</td></tr>';
         } else {
           adminHymnsTable.innerHTML = appData.hymns.map(h => `
             <tr>
               <td><strong>${h.name}</strong></td>
               <td>${h.season}</td>
               <td><span class="badge badge-done">${h.chorus}</span></td>
+              <td>
+                <span class="badge ${h.hidden ? 'badge-absent' : 'badge-done'}">${h.hidden ? '🚫 مخفي' : '👁️ ظاهر'}</span>
+                <button class="btn-secondary" style="padding: 4px 10px; font-size: 12px;" onclick="toggleHymnVisibility('${h.id}')">${h.hidden ? 'إظهار' : 'إخفاء'}</button>
+              </td>
               <td>
                 <button class="btn-secondary" style="background: var(--danger); padding: 4px 10px; font-size: 12px;" onclick="window.deleteHymn('${h.id}')">
                   <i class="fa-solid fa-trash"></i> حذف
@@ -3616,7 +3645,7 @@
         } else {
           let rowsHtml = '';
           deacons.forEach(d => {
-            const assignedHymns = appData.hymns.filter(h => h.chorus === d.chorus);
+            const assignedHymns = appData.hymns.filter(h => h.chorus === d.chorus && !h.hidden);
             assignedHymns.forEach(h => {
               const currentStatus = (appData.userHymnProgress[d.name] && appData.userHymnProgress[d.name][h.id]) || 'لم يبدأ';
               rowsHtml += `
@@ -3676,9 +3705,10 @@
 
         const deaconHymnTable = document.getElementById('table-deacon-hymns');
         if (deaconHymnTable) {
-          const myHymns = appData.hymns.filter(h => h.chorus === appData.currentUser.chorus);
+          const myHymns = appData.hymns.filter(h => h.chorus === appData.currentUser.chorus && !h.hidden);
           if (myHymns.length === 0) {
-            deaconHymnTable.innerHTML = '<tr><td colspan="3" class="empty-msg">لا توجد ألحان مخصصة لخورسك بعد.</td></tr>';
+            const anyHidden = (appData.hymns || []).some(h => h.chorus === appData.currentUser.chorus && h.hidden);
+            deaconHymnTable.innerHTML = '<tr><td colspan="3" class="empty-msg">' + (anyHidden ? 'مفيش ألحان ظاهرة دلوقتي. هتظهر هنا أول ما الخادم أو المسؤول يظهرها.' : 'لا توجد ألحان مخصصة لخورسك بعد.') + '</td></tr>';
           } else {
             deaconHymnTable.innerHTML = myHymns.map(h => {
               const status = (appData.userHymnProgress[appData.currentUser.name] && appData.userHymnProgress[appData.currentUser.name][h.id]) || 'لم يبدأ';
@@ -5113,6 +5143,31 @@
       renderAllViews = function () { _r5(); renderAccessRequests(); };
       const _open5 = openTabPanel;
       openTabPanel = function (id) { _open5(id); if (id === 'admin-access-requests') renderAccessRequests(); };
+    })();
+
+
+    // ===== إظهار وإخفاء الألحان (للمسؤول ولخادم الخورس) =====
+    function toggleHymnVisibility(id) {
+      const me = appData.currentUser; if (!me) return;
+      const h = (appData.hymns || []).find(x => String(x.id) === String(id)); if (!h) return;
+      if (!(me.role === 'admin' || (me.role === 'servant' && me.chorus === h.chorus))) { alert('❌ تقدر تتحكم بس في ألحان خورسك.'); return; }
+      h.hidden = !h.hidden;
+      if (!h.hidden) pushNotif({ title: '🎵 لحن جديد ظهر لخورسك', body: h.name + ' (' + h.season + ')', target: 'deacons', toChorus: h.chorus });
+      renderAllViews();
+    }
+    function renderHymnVisibility() {
+      const body = document.getElementById('table-servant-hymn-visibility'); if (!body) return;
+      const me = appData.currentUser;
+      if (!me || me.role !== 'servant') { body.innerHTML = ''; return; }
+      const mine = (appData.hymns || []).filter(h => h.chorus === me.chorus);
+      body.innerHTML = mine.length ? mine.map(h => '<tr><td><strong>' + escH(h.name) + '</strong></td><td>' + escH(h.season) + '</td>' +
+        '<td><span class="badge ' + (h.hidden ? 'badge-absent' : 'badge-done') + '">' + (h.hidden ? '🚫 مخفي' : '👁️ ظاهر') + '</span></td>' +
+        '<td><button class="btn-secondary" style="padding:4px 12px;font-size:12px;" onclick="toggleHymnVisibility(\'' + escH(h.id) + '\')">' + (h.hidden ? 'إظهار' : 'إخفاء') + '</button></td></tr>').join('')
+        : '<tr><td colspan="4" class="empty-msg">لا توجد ألحان مخصصة لخورسك بعد. المسؤول هو اللي بيضيف الألحان.</td></tr>';
+    }
+    (function wrapHymnVisibility() {
+      const _r6 = renderAllViews;
+      renderAllViews = function () { _r6(); renderHymnVisibility(); };
     })();
 
     // ===== تشغيل أولي: استرجاع البيانات والجلسة =====
