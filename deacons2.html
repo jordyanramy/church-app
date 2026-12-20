@@ -1759,6 +1759,20 @@
       </div>
     </div>
   </div>
+
+  <div id="tempcode-modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:10003;align-items:center;justify-content:center;padding:12px;">
+    <div class="card" style="max-width:420px;width:100%;text-align:center;">
+      <div class="card-title" style="margin-bottom:6px;justify-content:center;"><i class="fa-solid fa-key"></i> الكود المؤقت</div>
+      <p id="tempcode-name" style="font-weight:700;margin-bottom:8px;"></p>
+      <div id="tempcode-value" style="font-size:34px;font-weight:800;letter-spacing:6px;direction:ltr;background:var(--gold-light);border:2px dashed var(--gold);border-radius:12px;padding:12px;margin-bottom:10px;"></div>
+      <p style="font-size:12px;color:var(--muted);margin-bottom:12px;">الكود ده محفوظ على جهازك بس، وبيختفي أول ما الشخص يغيّره بكوده الخاص.</p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center;">
+        <button type="button" class="btn-secondary" onclick="copyTempCode()">📋 نسخ</button>
+        <button type="button" class="btn-secondary" style="background:#16a34a;" onclick="shareTempCodeWhatsApp()">💬 إرسال واتساب</button>
+        <button type="button" class="btn-secondary" onclick="document.getElementById('tempcode-modal').style.display='none'">إغلاق</button>
+      </div>
+    </div>
+  </div>
   <button id="cloud-fab" type="button" onclick="openCloudModal()" aria-label="المزامنة السحابية">☁️ <span data-cloud-status>غير مفعل</span></button>
   <button id="install-fab" type="button" onclick="installApp()" aria-label="تثبيت التطبيق">📲 <span>تثبيت كتطبيق</span></button>
   <div id="cloud-modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:10000;align-items:center;justify-content:center;padding:12px;">
@@ -1947,7 +1961,7 @@
       const chorus = appData.activeChorusFilter || (appData.choruses[0] || 'خورس 1');
       const id = genUserId(), code = randomCode(), t = new Date().toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' });
       const u = { name, phone: id, role: 'deacon', chorus, regTime: t, checkedIn: true, checkInTime: t };
-      setUserCode(u, code, true);
+      setUserCode(u, code, true); rememberTempCode(u.phone, code);
       appData.registeredUsers[id] = u;
       alert('تم إضافة الشماس ' + name + ' ورصد حضوره فوراً في ' + chorus + '!\n\nكود الدخول المؤقت: ' + code + '\nابعته له، وهيغيّره أول ما يدخل.');
       renderAllViews();
@@ -2470,6 +2484,7 @@
               <button class="btn-secondary" style="padding: 6px 10px; font-size: 12px;" onclick="resetUserCode('${u.phone}')" title="كود جديد">
                 <i class="fa-solid fa-key"></i> كود جديد
               </button>
+              ${tempCodeFor(u) ? `<button class="btn-secondary" style="padding: 6px 10px; font-size: 12px; background:#0284c7;" onclick="showTempCode('${u.phone}')"><i class="fa-solid fa-eye"></i> عرض الكود</button>` : ''}
               <button style="padding: 6px 10px; font-size: 12px; background: #dc2626; color: white; border: none; border-radius: 6px; cursor: pointer; font-weight: 700; display: inline-flex; align-items: center; gap: 4px;" onclick="deleteRegisteredUser('${u.phone}')" title="حذف هذا المستخدم من المنظومة">
                 <i class="fa-solid fa-user-xmark"></i> حذف
               </button>
@@ -3172,9 +3187,9 @@
       if (phone && appData.registeredUsers[phone]) { alert('❌ رقم الموبايل (' + phone + ') مُسجّل بالفعل للحساب (' + appData.registeredUsers[phone].name + ').'); return; }
       const id = phone || genUserId(), code = typed || randomCode(), timeStr = new Date().toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' });
       const u = { name, phone: id, role, chorus, regTime: timeStr, checkedIn: false, checkInTime: null, isOnline: false, lastActiveTime: null };
-      setUserCode(u, code, true);
+      setUserCode(u, code, true); rememberTempCode(u.phone, code);
       appData.registeredUsers[id] = u;
-      alert('✅ تم إضافة الحساب بنجاح!\nالاسم: ' + name + '\nالدور: ' + roleNamesMap[role] + '\nالخورس: ' + chorus + '\n\nكود الدخول المؤقت: ' + code + '\nابعته للشخص، وهيغيّره أول ما يدخل. (الكود ده مش هيظهر لك تاني.)');
+      alert('✅ تم إضافة الحساب بنجاح!\nالاسم: ' + name + '\nالدور: ' + roleNamesMap[role] + '\nالخورس: ' + chorus + '\n\nكود الدخول المؤقت: ' + code + '\nابعته للشخص، وهيغيّره أول ما يدخل.\n\nتقدر تشوفه تاني وتبعته واتساب من زرار 👁️ عرض الكود في جدول المستخدمين (على جهازك بس).');
       document.getElementById('add-user-name').value = '';
       document.getElementById('add-user-phone').value = '';
       document.getElementById('add-user-code').value = '';
@@ -5099,8 +5114,8 @@
       const me = appData.currentUser, u = appData.registeredUsers[id];
       if (!me || me.role !== 'admin' || !u) return;
       if (!confirm('هتعمل كود مؤقت جديد لـ ' + u.name + '، والكود القديم هيتلغي. تكمل؟')) return;
-      const code = randomCode(); setUserCode(u, code, true);
-      alert('🔑 الكود المؤقت الجديد لـ ' + u.name + ':\n\n' + code + '\n\nابعته له، وهيغيّره أول ما يدخل. (مش هيظهر لك تاني.)');
+      const code = randomCode(); setUserCode(u, code, true); rememberTempCode(u.phone, code);
+      alert('🔑 الكود المؤقت الجديد لـ ' + u.name + ':\n\n' + code + '\n\nابعته له، وهيغيّره أول ما يدخل.\n\nتقدر تشوفه تاني من زرار 👁️ عرض الكود في جدول المستخدمين (على جهازك بس).');
       renderAllViews();
     }
 
@@ -5168,6 +5183,49 @@
     (function wrapHymnVisibility() {
       const _r6 = renderAllViews;
       renderAllViews = function () { _r6(); renderHymnVisibility(); };
+    })();
+
+
+    // ===== عرض الكود المؤقت للمسؤول (محفوظ على جهازه بس) =====
+    const TEMP_CODES_KEY = 'niangelos_temp_codes_v1';
+    function getTempCodes() { try { return JSON.parse(localStorage.getItem(TEMP_CODES_KEY) || '{}') || {}; } catch (e) { return {}; } }
+    function saveTempCodes(o) { try { localStorage.setItem(TEMP_CODES_KEY, JSON.stringify(o)); } catch (e) {} }
+    function rememberTempCode(id, code) { const o = getTempCodes(); o[id] = code; saveTempCodes(o); }
+    function tempCodeFor(u) { return (u && u.mustChange && u.codeHash && getTempCodes()[u.phone]) || ''; }
+    function purgeTempCodes() {
+      const o = getTempCodes(); let changed = false;
+      Object.keys(o).forEach(id => { const u = appData.registeredUsers[id]; if (!u || !u.mustChange) { delete o[id]; changed = true; } });
+      if (changed) saveTempCodes(o);
+    }
+    let tempCodeShown = null;
+    function showTempCode(id) {
+      const me = appData.currentUser, u = appData.registeredUsers[id];
+      if (!me || me.role !== 'admin' || !u) return;
+      const code = tempCodeFor(u);
+      if (!code) { alert('الكود المؤقت مش محفوظ على الجهاز ده. دوس "🔑 كود جديد" لعمل كود جديد.'); return; }
+      tempCodeShown = { id, code };
+      document.getElementById('tempcode-name').textContent = u.name;
+      document.getElementById('tempcode-value').textContent = code;
+      document.getElementById('tempcode-modal').style.display = 'flex';
+    }
+    function copyTempCode() {
+      if (!tempCodeShown) return;
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(tempCodeShown.code).then(() => showToast('✅ اتنسخ الكود'), () => prompt('انسخ الكود:', tempCodeShown.code));
+      else prompt('انسخ الكود:', tempCodeShown.code);
+    }
+    function shareTempCodeWhatsApp() {
+      if (!tempCodeShown) return;
+      const u = appData.registeredUsers[tempCodeShown.id]; if (!u) return;
+      const link = location.origin + location.pathname + (cloud.cfg ? '#sync=' + cloudInviteCode() : '');
+      const msg = 'أهلاً ' + u.name + ' 👋\nتم تسجيلك في برنامج ني أنجلوس.\n\n🔗 الرابط: ' + link + '\n👤 الاسم: ' + u.name + '\n🔑 الكود المؤقت: ' + tempCodeShown.code + '\n\n(هتختار كود خاص بيك أول ما تدخل)';
+      let wa = 'https://wa.me/';
+      const ph = normalizePhone(u.phone);
+      if (!isGenId(u.phone) && /^01\d{9}$/.test(ph)) wa += '2' + ph;       // أرقام مصر: 01xxxxxxxxx -> 201xxxxxxxxx
+      window.open(wa + '?text=' + encodeURIComponent(msg), '_blank');
+    }
+    (function wrapTempCodes() {
+      const _r7 = renderAllViews;
+      renderAllViews = function () { purgeTempCodes(); _r7(); };
     })();
 
     // ===== تشغيل أولي: استرجاع البيانات والجلسة =====
