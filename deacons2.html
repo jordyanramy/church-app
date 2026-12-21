@@ -1083,6 +1083,18 @@
         </div>
 
         <div id="panel-admin-liturgies" class="tab-panel">
+          <div class="card" id="card-lit-sheet">
+            <div class="card-header"><div class="card-title"><i class="fa-solid fa-file-excel"></i> شيت Excel للقداسات والتكليفات</div></div>
+            <p style="font-size:13px;color:var(--muted);margin-bottom:12px;">صدّر القداسات والتكليفات في شيت، عدّل فيه براحتك (مثلاً توزيع شهر كامل حسب قدرة كل شماس)، وارفعه تاني فالبرنامج يعمل القداسات والتكليفات تلقائي.</p>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;">
+              <button type="button" class="btn-secondary" onclick="exportLiturgyPlansXlsx(false)">📤 تصدير القداسات والتكليفات (Excel)</button>
+              <button type="button" class="btn-secondary" onclick="exportLiturgyPlansXlsx(true)">📄 تحميل نموذج فاضي</button>
+              <button type="button" class="btn-secondary" style="background:#16a34a;" onclick="document.getElementById('lit-sheet-file').click()">📥 رفع شيت Excel</button>
+              <input type="file" id="lit-sheet-file" accept=".xlsx,.xlsm,.csv,.txt" style="display:none" onchange="onLitSheetSelected(this)">
+            </div>
+            <div id="lit-import-preview"></div>
+          </div>
+
           <div class="card">
             <div class="card-header">
               <div class="card-title"><i class="fa-solid fa-calendar-plus"></i> جدولة قداس جديد والتكليف الخورسي</div>
@@ -1121,6 +1133,18 @@
 
         <!-- Admin Tab 4: Hymns Assignment -->
         <div id="panel-admin-hymns" class="tab-panel">
+          <div class="card" id="card-hymn-sheet">
+            <div class="card-header"><div class="card-title"><i class="fa-solid fa-file-excel"></i> شيت Excel للألحان</div></div>
+            <p style="font-size:13px;color:var(--muted);margin-bottom:12px;">صدّر الألحان في شيت، أضف أو عدّل فيه (الاسم، المناسبة، الخورس، ظاهر/مخفي)، وارفعه تاني.</p>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;">
+              <button type="button" class="btn-secondary" onclick="exportHymnsXlsx(false)">📤 تصدير الألحان (Excel)</button>
+              <button type="button" class="btn-secondary" onclick="exportHymnsXlsx(true)">📄 تحميل نموذج فاضي</button>
+              <button type="button" class="btn-secondary" style="background:#16a34a;" onclick="document.getElementById('hymn-sheet-file').click()">📥 رفع شيت Excel</button>
+              <input type="file" id="hymn-sheet-file" accept=".xlsx,.xlsm,.csv,.txt" style="display:none" onchange="onHymnSheetSelected(this)">
+            </div>
+            <div id="hymn-import-preview"></div>
+          </div>
+
           <div class="card">
             <div class="card-header">
               <div class="card-title"><i class="fa-solid fa-music"></i> إضافة وتخصيص الألحان القبطية للخورسات</div>
@@ -2084,7 +2108,7 @@
         ];
       } else {
         // Check deacon specific assignment
-        const latestLit = appData.liturgies && appData.liturgies.length > 0 ? appData.liturgies[appData.liturgies.length - 1] : null;
+        const latestLit = currentLiturgy();
         let hasDeaconRole = false;
         if (latestLit && appData.liturgyOrgPlans && appData.liturgyOrgPlans[latestLit.id]) {
           const plan = appData.liturgyOrgPlans[latestLit.id];
@@ -2532,7 +2556,7 @@
 
       // 3. Liturgy Roles Assignment Banner (If Deacon)
       if (user.role === 'deacon') {
-        const latestLit = appData.liturgies.length > 0 ? appData.liturgies[appData.liturgies.length - 1] : null;
+        const latestLit = currentLiturgy();
         const plan = latestLit ? appData.liturgyOrgPlans[latestLit.id] : null;
 
         let assignedRoles = [];
@@ -2820,14 +2844,13 @@
     function handleExcelFileUpload(e) {
       const file = e.target.files[0];
       if (!file) return;
-
       document.getElementById('excel-file-name').innerText = `📄 الملف المحدد: ${file.name}`;
-
+      if (/\.(xlsx|xlsm|xls)$/i.test(file.name)) {
+        readTableFile(file).then(t => parseAndPreviewImportData(t.rows.map(r => r.map(c => String(c == null ? '' : c).replace(/[\t\r\n]+/g, ' ')).join('\t')).join('\n'))).catch(err => alert('❌ ' + err.message));
+        return;
+      }
       const reader = new FileReader();
-      reader.onload = function(evt) {
-        const text = evt.target.result;
-        parseAndPreviewImportData(text);
-      };
+      reader.onload = function(evt) { parseAndPreviewImportData(evt.target.result); };
       reader.readAsText(file, 'UTF-8');
     }
 
@@ -2858,6 +2881,7 @@
 
         const rawName = cols[nameIdx] || '';
         let rawPhone = (cols[phoneIdx] || '').replace(/[^0-9]/g, '');
+        if (/^1\d{9}$/.test(rawPhone)) rawPhone = '0' + rawPhone;
         if (!rawPhone) rawPhone = '012' + Math.floor(10000000 + Math.random() * 90000000);
 
         let rawRoleStr = (cols[roleIdx] || '').toLowerCase();
@@ -3758,7 +3782,7 @@
         return;
       }
 
-      const latestLit = appData.liturgies[appData.liturgies.length - 1];
+      const latestLit = currentLiturgy();
       const plan = appData.liturgyOrgPlans[latestLit.id] || {
         thanksgivingPrayer: '',
         bakerOshia: '',
@@ -4015,7 +4039,7 @@
       // Check for personal Liturgy Oshia / Role notification dynamically
       let personalLiturgyNotifsHtml = '';
       if (appData.liturgies.length > 0) {
-        const latestLit = appData.liturgies[appData.liturgies.length - 1];
+        const latestLit = currentLiturgy();
         const plan = appData.liturgyOrgPlans[latestLit.id];
         if (plan) {
           let roles = [];
@@ -5227,6 +5251,455 @@
       const _r7 = renderAllViews;
       renderAllViews = function () { purgeTempCodes(); _r7(); };
     })();
+
+
+    // ===== قراءة ملفات Excel (.xlsx) و CSV بدون أي مكتبات =====
+    const INF_LBASE = [3,4,5,6,7,8,9,10,11,13,15,17,19,23,27,31,35,43,51,59,67,83,99,115,131,163,195,227,258];
+    const INF_LEXT = [0,0,0,0,0,0,0,0,1,1,1,1,2,2,2,2,3,3,3,3,4,4,4,4,5,5,5,5,0];
+    const INF_DBASE = [1,2,3,4,5,7,9,13,17,25,33,49,65,97,129,193,257,385,513,769,1025,1537,2049,3073,4097,6145,8193,12289,16385,24577];
+    const INF_DEXT = [0,0,0,0,1,1,2,2,3,3,4,4,5,5,6,6,7,7,8,8,9,9,10,10,11,11,12,12,13,13];
+    function infBuild(lengths) {
+      const count = new Uint16Array(16), symbol = new Uint16Array(lengths.length), offs = new Uint16Array(16);
+      for (let i = 0; i < lengths.length; i++) count[lengths[i]]++;
+      for (let i = 1; i < 15; i++) offs[i + 1] = offs[i] + count[i];
+      for (let i = 0; i < lengths.length; i++) if (lengths[i]) symbol[offs[lengths[i]]++] = i;
+      return { count, symbol };
+    }
+    let INF_FIXED = null;
+    function inflateRaw(src) {
+      let pos = 0, bitBuf = 0, bitCnt = 0, op = 0, out = new Uint8Array(Math.max(1024, src.length * 4));
+      const ensure = n => { if (op + n > out.length) { const b = new Uint8Array(Math.max(out.length * 2, op + n)); b.set(out); out = b; } };
+      const bits = n => {
+        while (bitCnt < n) { if (pos >= src.length) throw new Error('inflate: unexpected end'); bitBuf |= src[pos++] << bitCnt; bitCnt += 8; }
+        const v = bitBuf & ((1 << n) - 1); bitBuf >>>= n; bitCnt -= n; return v;
+      };
+      const decode = h => {
+        let code = 0, first = 0, index = 0;
+        for (let len = 1; len <= 15; len++) {
+          code |= bits(1);
+          const c = h.count[len];
+          if (code - c < first) return h.symbol[index + (code - first)];
+          index += c; first += c; first <<= 1; code <<= 1;
+        }
+        throw new Error('inflate: bad code');
+      };
+      if (!INF_FIXED) {
+        const l = new Uint8Array(288); for (let i = 0; i < 144; i++) l[i] = 8; for (let i = 144; i < 256; i++) l[i] = 9; for (let i = 256; i < 280; i++) l[i] = 7; for (let i = 280; i < 288; i++) l[i] = 8;
+        const d = new Uint8Array(30).fill(5); INF_FIXED = { lit: infBuild(l), dist: infBuild(d) };
+      }
+      let last;
+      do {
+        last = bits(1); const type = bits(2);
+        if (type === 0) {
+          bitBuf = 0; bitCnt = 0;
+          if (pos + 4 > src.length) throw new Error('inflate: bad stored block');
+          const len = src[pos] | (src[pos + 1] << 8); pos += 4;
+          ensure(len); out.set(src.subarray(pos, pos + len), op); op += len; pos += len;
+        } else if (type === 1 || type === 2) {
+          let lit, dist;
+          if (type === 1) { lit = INF_FIXED.lit; dist = INF_FIXED.dist; }
+          else {
+            const nlen = bits(5) + 257, ndist = bits(5) + 1, ncode = bits(4) + 4;
+            const order = [16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15], cl = new Uint8Array(19);
+            for (let i = 0; i < ncode; i++) cl[order[i]] = bits(3);
+            const lencode = infBuild(cl), ll = new Uint8Array(nlen + ndist);
+            let idx = 0;
+            while (idx < nlen + ndist) {
+              const sym = decode(lencode);
+              if (sym < 16) ll[idx++] = sym;
+              else {
+                let len = 0, rep;
+                if (sym === 16) { if (idx === 0) throw new Error('inflate: bad repeat'); len = ll[idx - 1]; rep = 3 + bits(2); }
+                else if (sym === 17) rep = 3 + bits(3); else rep = 11 + bits(7);
+                if (idx + rep > nlen + ndist) throw new Error('inflate: too many lengths');
+                while (rep--) ll[idx++] = len;
+              }
+            }
+            lit = infBuild(ll.subarray(0, nlen)); dist = infBuild(ll.subarray(nlen));
+          }
+          for (;;) {
+            let sym = decode(lit);
+            if (sym < 256) { ensure(1); out[op++] = sym; }
+            else if (sym === 256) break;
+            else {
+              sym -= 257; if (sym >= 29) throw new Error('inflate: bad length');
+              const len = INF_LBASE[sym] + bits(INF_LEXT[sym]);
+              const ds = decode(dist); if (ds >= 30) throw new Error('inflate: bad distance');
+              const d = INF_DBASE[ds] + bits(INF_DEXT[ds]);
+              if (d > op) throw new Error('inflate: distance too far');
+              ensure(len); for (let k = 0; k < len; k++) { out[op] = out[op - d]; op++; }
+            }
+          }
+        } else throw new Error('inflate: bad block type');
+      } while (!last);
+      return out.subarray(0, op);
+    }
+    function unzipAll(buf) {
+      const dv = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
+      let e = buf.length - 22; while (e >= 0 && dv.getUint32(e, true) !== 0x06054b50) e--;
+      if (e < 0) throw new Error('الملف مش Excel صالح');
+      const n = dv.getUint16(e + 10, true); let p = dv.getUint32(e + 16, true);
+      const dec = new TextDecoder('utf-8'), files = {};
+      for (let i = 0; i < n; i++) {
+        if (dv.getUint32(p, true) !== 0x02014b50) throw new Error('zip: bad directory');
+        const method = dv.getUint16(p + 10, true), csize = dv.getUint32(p + 20, true), nlen = dv.getUint16(p + 28, true), xlen = dv.getUint16(p + 30, true), clen = dv.getUint16(p + 32, true), lho = dv.getUint32(p + 42, true);
+        const name = dec.decode(buf.subarray(p + 46, p + 46 + nlen)); p += 46 + nlen + xlen + clen;
+        if (name.endsWith('/')) continue;
+        const start = lho + 30 + dv.getUint16(lho + 26, true) + dv.getUint16(lho + 28, true), data = buf.subarray(start, start + csize);
+        files[name] = method === 0 ? data : (method === 8 ? inflateRaw(data) : null);
+      }
+      return files;
+    }
+    function parseXlsx(buf, preferName) {
+      const files = unzipAll(buf), dec = new TextDecoder('utf-8'), dp = new DOMParser();
+      const xml = name => { const f = files[name]; return f ? dp.parseFromString(dec.decode(f), 'application/xml') : null; };
+      const shared = [];
+      const sst = xml('xl/sharedStrings.xml');
+      if (sst) Array.from(sst.getElementsByTagName('si')).forEach(si => {
+        shared.push(Array.from(si.getElementsByTagName('t')).filter(t => !(t.parentNode && t.parentNode.nodeName === 'rPh')).map(t => t.textContent).join(''));
+      });
+      const wb = xml('xl/workbook.xml'); if (!wb) throw new Error('الملف مش Excel صالح');
+      const rels = {}; const relDoc = xml('xl/_rels/workbook.xml.rels');
+      if (relDoc) Array.from(relDoc.getElementsByTagName('Relationship')).forEach(r => { rels[r.getAttribute('Id')] = r.getAttribute('Target'); });
+      const sheets = Array.from(wb.getElementsByTagName('sheet')).map(sh => {
+        const rid = sh.getAttribute('r:id') || sh.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships', 'id');
+        let t = rels[rid] || ''; t = t.startsWith('/') ? t.slice(1) : 'xl/' + t;
+        return { name: sh.getAttribute('name'), path: t };
+      });
+      if (!sheets.length) throw new Error('الملف مفيهوش صفحات');
+      let pick = sheets[0];
+      if (preferName) { const m = sheets.find(s => normName(s.name).includes(normName(preferName))); if (m) pick = m; }
+      const doc = xml(pick.path); if (!doc) throw new Error('مش قادر أقرأ الصفحة');
+      const colIdx = ref => { const m = /^([A-Z]+)/.exec(ref || 'A'); let n = 0; for (const ch of m[1]) n = n * 26 + ch.charCodeAt(0) - 64; return n - 1; };
+      const rows = [];
+      Array.from(doc.getElementsByTagName('row')).forEach((row, ri) => {
+        const rIdx = row.getAttribute('r') ? parseInt(row.getAttribute('r'), 10) - 1 : ri, arr = [];
+        Array.from(row.getElementsByTagName('c')).forEach(c => {
+          const ci = colIdx(c.getAttribute('r')), t = c.getAttribute('t'), v = c.getElementsByTagName('v')[0];
+          let val = '';
+          if (t === 's') val = v ? (shared[parseInt(v.textContent, 10)] || '') : '';
+          else if (t === 'inlineStr') val = Array.from(c.getElementsByTagName('t')).map(x => x.textContent).join('');
+          else if (t === 'str') val = v ? v.textContent : '';
+          else if (t === 'b') val = v ? (v.textContent === '1' ? 'TRUE' : 'FALSE') : '';
+          else if (t === 'e') val = '';
+          else if (v && v.textContent !== '') { const num = Number(v.textContent); val = isNaN(num) ? v.textContent : num; }
+          arr[ci] = val;
+        });
+        for (let i = 0; i < arr.length; i++) if (arr[i] === undefined) arr[i] = '';
+        rows[rIdx] = arr;
+      });
+      for (let i = 0; i < rows.length; i++) if (!rows[i]) rows[i] = [];
+      return { sheetNames: sheets.map(s => s.name), sheetName: pick.name, rows };
+    }
+    function parseCsvText(text) {
+      text = String(text).replace(/^\uFEFF/, '');
+      const first = text.split(/\r?\n/)[0] || '';
+      const delim = (first.match(/\t/g) || []).length ? '\t' : ((first.match(/;/g) || []).length > (first.match(/,/g) || []).length ? ';' : ',');
+      const rows = []; let row = [], cur = '', q = false;
+      for (let i = 0; i < text.length; i++) {
+        const ch = text[i];
+        if (q) { if (ch === '"') { if (text[i + 1] === '"') { cur += '"'; i++; } else q = false; } else cur += ch; }
+        else if (ch === '"') q = true;
+        else if (ch === delim) { row.push(cur); cur = ''; }
+        else if (ch === '\n' || ch === '\r') { if (ch === '\r' && text[i + 1] === '\n') i++; row.push(cur); rows.push(row); row = []; cur = ''; }
+        else cur += ch;
+      }
+      if (cur !== '' || row.length) { row.push(cur); rows.push(row); }
+      return rows.filter(r => r.some(c => String(c).trim() !== ''));
+    }
+    async function readFileBytes(file) {
+      if (file.arrayBuffer) return new Uint8Array(await file.arrayBuffer());
+      return await new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(new Uint8Array(fr.result)); fr.onerror = () => rej(new Error('مش قادر أقرأ الملف')); fr.readAsArrayBuffer(file); });
+    }
+    async function readTableFile(file, preferSheet) {
+      const name = String(file.name || '').toLowerCase();
+      if (/\.xls$/.test(name)) throw new Error('ده ملف Excel قديم (.xls). افتحه في Excel واحفظه كـ .xlsx وارفعه تاني.');
+      const bytes = await readFileBytes(file);
+      if (/\.(xlsx|xlsm)$/.test(name) || (bytes[0] === 0x50 && bytes[1] === 0x4b)) return parseXlsx(bytes, preferSheet);
+      return { sheetName: '', sheetNames: [], rows: parseCsvText(new TextDecoder('utf-8').decode(bytes)) };
+    }
+
+    // ===== أدوات التواريخ والأسماء =====
+    const AR_DAYS = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
+    function pad2(n) { return String(n).padStart(2, '0'); }
+    function validISO(y, m, d) { const dt = new Date(Date.UTC(y, m - 1, d)); return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d ? y + '-' + pad2(m) + '-' + pad2(d) : ''; }
+    function parseSheetDate(v) {
+      if (v === '' || v === null || v === undefined) return '';
+      if (typeof v === 'number' || /^\d{5}(\.\d+)?$/.test(String(v).trim())) {
+        const n = Number(v); if (n > 20000 && n < 80000) { const dt = new Date(Date.UTC(1899, 11, 30) + Math.floor(n) * 86400000); return validISO(dt.getUTCFullYear(), dt.getUTCMonth() + 1, dt.getUTCDate()); }
+        return '';
+      }
+      let t = normCode(String(v)).replace(/[،,]/g, ' ');
+      t = t.replace(/(السبت|الاحد|الأحد|الاثنين|الإثنين|الثلاثاء|الاربعاء|الأربعاء|الخميس|الجمعه|الجمعة)/g, ' ').replace(/\s+/g, ' ').trim();
+      let m = /^(\d{4})[-\/.](\d{1,2})[-\/.](\d{1,2})/.exec(t);
+      if (m) return validISO(+m[1], +m[2], +m[3]);
+      m = /^(\d{1,2})[-\/.](\d{1,2})[-\/.](\d{2,4})/.exec(t);
+      if (m) { let y = +m[3]; if (y < 100) y += 2000; return validISO(y, +m[2], +m[1]); }
+      return '';
+    }
+    function parseSheetTime(v) {
+      if (v === '' || v === null || v === undefined) return '';
+      if (typeof v === 'number') { const f = v - Math.floor(v); if (f > 0 || v === 0) { const mins = Math.round(f * 1440); return pad2(Math.floor(mins / 60) % 24) + ':' + pad2(mins % 60); } return ''; }
+      const t = normCode(String(v)).replace(/[،]/g, '');
+      const pm = /م|pm/.test(t.replace(/صباحا/g, 'ص')) && !/ص|am/.test(t), am = /ص|am/.test(t);
+      const m = /(\d{1,2})(?::(\d{2}))?/.exec(t); if (!m) return '';
+      let h = +m[1]; const mi = m[2] ? +m[2] : 0; if (h > 24 || mi > 59) return '';
+      if (pm && h < 12) h += 12; if (am && h === 12) h = 0;
+      return pad2(h % 24) + ':' + pad2(mi);
+    }
+    function findChorus(text) {
+      const t = normName(text).replace(/^ال/, ''); if (!t) return '';
+      const list = appData.choruses || [];
+      return list.find(c => normName(c) === normName(text)) || list.find(c => normName(c).replace(/^ال/, '') === t) || (/^\d+$/.test(t) ? list.find(c => normName(c) === 'خورس ' + t) : '') || '';
+    }
+    function splitNames(cell) { return String(cell == null ? '' : cell).split(/[\/،,;\n\r+]|\sو\s/).map(x => x.trim()).filter(Boolean); }
+    function peopleList() { return Object.values(appData.registeredUsers).filter(u => u.role === 'deacon' || u.role === 'servant').map(u => ({ name: u.name, n: normName(u.name) })); }
+    function resolvePerson(token, people) {
+      const t = normName(token); if (!t) return { kind: 'empty' };
+      const exact = people.filter(p => p.n === t);
+      if (exact.length === 1) return { kind: 'exact', name: exact[0].name };
+      if (exact.length > 1) return { kind: 'ambiguous' };
+      const part = people.filter(p => (' ' + p.n + ' ').includes(' ' + t + ' '));
+      if (part.length === 1) return { kind: 'fixed', name: part[0].name };
+      if (part.length > 1) return { kind: 'ambiguous', options: part.slice(0, 3).map(p => p.name) };
+      return { kind: 'unknown' };
+    }
+    // يطابق عناوين الأعمدة (عربي بأي شكل) ويلاقي صف العناوين تلقائي
+    function mapHeaders(rows, defs) {
+      let best = null;
+      for (let r = 0; r < Math.min(rows.length, 6); r++) {
+        const m = {};
+        (rows[r] || []).forEach((h, ci) => {
+          const t = normName(String(h == null ? '' : h)); if (!t) return;
+          for (const d of defs) { if (!(d.key in m) && d.test(t)) { m[d.key] = ci; break; } }
+        });
+        const cnt = Object.keys(m).length;
+        if (!best || cnt > best.cnt) best = { r, m, cnt };
+      }
+      return best;
+    }
+    const LIT_DEFS = [
+      { key: 'date', test: h => /تاريخ|date/.test(h) },
+      { key: 'time', test: h => /وقت|ساعه|موعد|time/.test(h) },
+      { key: 'altarDeacons', test: h => /شمامسه (ال)?مذبح|داخل (ال)?مذبح|الهيكل/.test(h) },
+      { key: 'altar', test: h => /مذبح|مكان/.test(h) },
+      { key: 'chorus', test: h => /خورس/.test(h) },
+      { key: 'bakerPrayers', test: h => /مرضي|مسافر|قربان/.test(h) },
+      { key: 'bakerOshia', test: h => /باكر/.test(h) && /اوشيه/.test(h) },
+      { key: 'litaniesPrayers', test: h => /اواشي|كبار|ليتاني/.test(h) },
+      { key: 'gospelOshia', test: h => /اوشيه/.test(h) && /انجيل/.test(h) },
+      { key: 'thanksgivingPrayer', test: h => /شكر/.test(h) },
+      { key: 'paul', test: h => /بولس/.test(h) },
+      { key: 'catholic', test: h => /كاثوليكون/.test(h) },
+      { key: 'praxis', test: h => /ابركسيس|ابراكسيس/.test(h) },
+      { key: 'gospelReader', test: h => /مزمور|انجيل|قارئ/.test(h) }
+    ];
+    const PLAN_KEYS = ['bakerOshia', 'bakerPrayers', 'thanksgivingPrayer', 'paul', 'catholic', 'praxis', 'gospelOshia', 'litaniesPrayers', 'gospelReader', 'altarDeacons'];
+    const LIT_HEADERS = [['date', 'التاريخ'], ['day', 'اليوم'], ['time', 'الوقت'], ['altar', 'المذبح'], ['chorus', 'الخورس'], ['bakerOshia', 'أوشية باكر'], ['bakerPrayers', 'أوشية المرضى / المسافرين / القربان'], ['thanksgivingPrayer', 'مرد صلاة الشكر'], ['paul', 'قارئ البولس'], ['catholic', 'قارئ الكاثوليكون'], ['praxis', 'قارئ الإبركسيس'], ['gospelOshia', 'أوشية الإنجيل في القداس'], ['litaniesPrayers', 'أواشي القداس الكبار'], ['gospelReader', 'قارئ المزمور والإنجيل'], ['altarDeacons', 'شمامسة المذبح']];
+    const HYMN_DEFS = [
+      { key: 'visibility', test: h => /ظهور|حاله|ظاهر/.test(h) },
+      { key: 'chorus', test: h => /خورس/.test(h) },
+      { key: 'name', test: h => /اسم|لحن/.test(h) },
+      { key: 'season', test: h => /مناسبه|موسم|وقت|عيد/.test(h) }
+    ];
+
+    // القداس الحالي = أقرب قداس قادم (أو آخر قداس فات لو مفيش قادم)
+    function currentLiturgy() {
+      const ls = (appData.liturgies || []).filter(l => l && l.date);
+      if (!ls.length) return (appData.liturgies || [])[ (appData.liturgies || []).length - 1 ] || null;
+      const today = todayISO(), key = l => l.date + ' ' + (l.time || '');
+      const up = ls.filter(l => l.date >= today).sort((a, b) => key(a).localeCompare(key(b)));
+      return up.length ? up[0] : ls.slice().sort((a, b) => key(b).localeCompare(key(a)))[0];
+    }
+
+    // ===== التصدير =====
+    const LIT_HELP = [
+      ['الخطوات'],
+      ['1) اكتب أو عدّل القداسات والتكليفات في صفحة "القداسات والتكليفات".'],
+      ['2) التاريخ مثلاً 2026-01-02 أو 2/1/2026 (يوم/شهر/سنة). الوقت مثلاً 07:00 أو 7 ص.'],
+      ['3) الخورس لازم يكون زي اسم الخورس في البرنامج، أو اكتب "الجميع".'],
+      ['4) اكتب الاسم الكامل زي ما هو مسجل في البرنامج. في صفحة "الشمامسة" ستلاقي كل الأسماء.'],
+      ['   أكتر من اسم في خانة واحدة: افصل بينهم بـ / .'],
+      ['5) ارفع الملف من البرنامج: تاب القداسات ← رفع شيت Excel.'],
+      ['6) البرنامج بيعرض لك معاينة قبل ما يطبّق أي حاجة.'],
+      ['ملحوظة: عمود "اليوم" للعلم بس، والبرنامج بيتجاهله.']
+    ];
+    function exportLiturgyPlansXlsx(headersOnly) {
+      const rows = [LIT_HEADERS.map(h => h[1])];
+      if (!headersOnly) {
+        (appData.liturgies || []).slice().sort((a, b) => (a.date + ' ' + (a.time || '')).localeCompare(b.date + ' ' + (b.time || ''))).forEach(l => {
+          const p = (appData.liturgyOrgPlans || {})[l.id] || {};
+          const day = l.date ? AR_DAYS[new Date(l.date + 'T00:00:00Z').getUTCDay()] : '';
+          rows.push(LIT_HEADERS.map(([k]) => k === 'day' ? day : (k === 'date' || k === 'time' || k === 'altar' || k === 'chorus') ? (l[k] || '') : (p[k] || '')));
+        });
+      }
+      const people = [['الاسم', 'الصفة', 'الخورس']].concat(Object.values(appData.registeredUsers).filter(u => u.role !== 'admin').sort((a, b) => String(a.chorus).localeCompare(String(b.chorus), 'ar') || String(a.name).localeCompare(String(b.name), 'ar')).map(u => [u.name, roleNamesMap[u.role] || u.role, u.chorus || '']));
+      downloadXlsx((headersOnly ? 'liturgies-template-' : 'liturgies-assignments-') + todayISO() + '.xlsx', [
+        { name: 'القداسات والتكليفات', rows, widths: [12, 10, 9, 18, 12, 20, 24, 20, 18, 18, 18, 22, 22, 22, 28] },
+        { name: 'الشمامسة', rows: people, widths: [28, 14, 18] },
+        { name: 'تعليمات', rows: LIT_HELP, widths: [90] }
+      ]);
+    }
+    function exportHymnsXlsx(headersOnly) {
+      const rows = [['اسم اللحن', 'المناسبة', 'الخورس', 'الظهور']];
+      if (!headersOnly) (appData.hymns || []).slice().sort((a, b) => String(a.chorus).localeCompare(String(b.chorus), 'ar') || String(a.name).localeCompare(String(b.name), 'ar')).forEach(h => rows.push([h.name, h.season, h.chorus, h.hidden ? 'مخفي' : 'ظاهر']));
+      downloadXlsx((headersOnly ? 'hymns-template-' : 'hymns-') + todayISO() + '.xlsx', [
+        { name: 'الألحان', rows, widths: [30, 22, 18, 10] },
+        { name: 'تعليمات', rows: [['الخطوات'], ['اكتب لكل لحن: الاسم، المناسبة (الصوم، الميلاد...)، الخورس (زي اسمه في البرنامج)، والظهور (ظاهر أو مخفي).'], ['ارفع الملف من البرنامج: تاب الألحان ← رفع شيت Excel.']], widths: [90] }
+      ]);
+    }
+
+    // ===== رفع شيت القداسات والتكليفات =====
+    let litImport = null, hymnImport = null;
+    const escBox = v => escH(v);
+    async function onLitSheetSelected(input) {
+      const box = document.getElementById('lit-import-preview'), f = input.files && input.files[0]; if (!f) return;
+      box.innerHTML = '<div class="alert-info">⏳ بقرأ الملف...</div>';
+      try {
+        const t = await readTableFile(f, 'قداس');
+        litImport = buildLitImport(t.rows);
+        renderLitImportPreview();
+      } catch (e) { litImport = null; box.innerHTML = '<div class="alert-error" style="display:block;">❌ ' + escBox(e.message || 'الملف مش مفهوم') + '</div>'; }
+      input.value = '';
+    }
+    function buildLitImport(rows) {
+      const hm = mapHeaders(rows, LIT_DEFS);
+      if (!hm || hm.m.date === undefined) throw new Error('مش لاقي عمود "التاريخ" في الملف. اتأكد إن الصف الأول فيه عناوين الأعمدة (حمّل النموذج لو محتاج).');
+      const people = peopleList(), choruses = appData.choruses || [];
+      const items = [], warnings = [], stats = { fixed: 0, unknown: 0, ambiguous: 0, skipped: 0 };
+      const warn = (r, msg) => warnings.push('صف ' + (r + 1) + ': ' + msg);
+      for (let r = hm.r + 1; r < rows.length; r++) {
+        const row = rows[r] || []; if (row.every(c => String(c).trim() === '')) continue;
+        const dateCell = row[hm.m.date];
+        let date = parseSheetDate(dateCell);
+        if (!date) { stats.skipped++; warn(r, 'التاريخ مش مفهوم (' + String(dateCell).slice(0, 20) + ') - اتجاهل الصف'); continue; }
+        let time = hm.m.time !== undefined ? parseSheetTime(row[hm.m.time]) : '';
+        if (!time && typeof dateCell === 'number') time = parseSheetTime(dateCell);
+        const altar = hm.m.altar !== undefined ? safeText(row[hm.m.altar]) : '';
+        let chorus = '';
+        if (hm.m.chorus !== undefined && String(row[hm.m.chorus]).trim()) {
+          const c = safeText(row[hm.m.chorus]), hit = findChorus(c);
+          if (hit) chorus = hit; else if (normName(c) === 'الجميع') chorus = 'الجميع'; else { warn(r, 'الخورس "' + c + '" مش موجود في البرنامج - اتحط أول خورس'); chorus = choruses[0] || ''; }
+        }
+        const plan = {};
+        PLAN_KEYS.forEach(k => {
+          if (hm.m[k] === undefined) return;
+          const out = splitNames(row[hm.m[k]]).map(tok => {
+            const res = resolvePerson(tok, people);
+            if (res.kind === 'exact') return res.name;
+            if (res.kind === 'fixed') { stats.fixed++; return res.name; }
+            if (res.kind === 'ambiguous') { stats.ambiguous++; warn(r, '"' + tok + '" ينطبق على أكتر من شخص' + (res.options ? ' (' + res.options.join('، ') + ')' : '') + ' - اكتب الاسم الكامل'); return tok; }
+            stats.unknown++; warn(r, 'الاسم "' + tok + '" مش موجود في الشمامسة والخدام'); return tok;
+          });
+          plan[k] = safeText(out.join(' / '));
+        });
+        items.push({ row: r + 1, date, time, altar, chorus, plan, hasCols: Object.keys(hm.m) });
+      }
+      if (!items.length) throw new Error('مفيش صفوف قداسات صالحة في الملف.');
+      const existingFor = it => {
+        const same = (appData.liturgies || []).filter(l => l.date === it.date);
+        return same.find(l => (l.time || '') === (it.time || '')) || (!it.time && same.length === 1 ? same[0] : null);
+      };
+      items.forEach(it => { const ex = existingFor(it); it.existingId = ex ? ex.id : null; });
+      stats.new = items.filter(i => !i.existingId).length; stats.update = items.length - stats.new;
+      return { items, warnings, stats, cols: hm.m };
+    }
+    function renderLitImportPreview() {
+      const box = document.getElementById('lit-import-preview'); if (!box || !litImport) return;
+      const { items, warnings, stats } = litImport;
+      const cell = v => '<td>' + escBox(v || '—') + '</td>';
+      let h = '<div class="alert-info" style="margin-bottom:10px;"><strong>معاينة الشيت:</strong> ' + items.length + ' قداس (🆕 ' + stats.new + ' جديد، ♻️ ' + stats.update + ' هيتحدّث)' + (stats.fixed ? ' • ✨ اتصحح ' + stats.fixed + ' اسم تلقائي للاسم الكامل' : '') + (stats.skipped ? ' • ⚠️ ' + stats.skipped + ' صف اتجاهل' : '') + '</div>';
+      h += '<div class="table-responsive"><table><thead><tr><th>التاريخ</th><th>الوقت</th><th>الخورس</th><th>أوشية باكر</th><th>البولس</th><th>الإنجيل</th></tr></thead><tbody>' +
+        items.slice(0, 8).map(i => '<tr>' + cell(i.date) + cell(i.time) + cell(i.chorus) + cell(i.plan.bakerOshia) + cell(i.plan.paul) + cell(i.plan.gospelReader) + '</tr>').join('') + '</tbody></table></div>';
+      if (items.length > 8) h += '<p style="font-size:12px;color:var(--muted);">... و ' + (items.length - 8) + ' قداس تاني.</p>';
+      if (warnings.length) h += '<details style="margin:10px 0;"><summary style="cursor:pointer;color:#b45309;font-weight:700;">⚠️ تنبيهات (' + warnings.length + ')</summary><ul style="margin:8px 20px;font-size:13px;line-height:1.9;">' + warnings.slice(0, 25).map(w => '<li>' + escBox(w) + '</li>').join('') + (warnings.length > 25 ? '<li>... وغيرها</li>' : '') + '</ul></details>';
+      h += '<div style="margin:12px 0;"><label style="display:block;margin-bottom:6px;"><input type="radio" name="lit-import-mode" value="merge" checked> <strong>إضافة وتحديث</strong> (الأسلم): يضيف القداسات الجديدة ويحدّث اللي بنفس التاريخ والوقت، ومايلمسش الباقي.</label>' +
+        '<label style="display:block;"><input type="radio" name="lit-import-mode" value="replace"> <strong>تبديل كامل بالشيت</strong>: يمسح كل القداسات والتكليفات الحالية ويحط اللي في الشيت بس.</label></div>';
+      h += '<div style="display:flex;gap:8px;flex-wrap:wrap;"><button type="button" class="btn-main" style="width:auto;" onclick="applyLitImport()">✅ تطبيق الشيت</button><button type="button" class="btn-secondary" onclick="cancelLitImport()">إلغاء</button></div>';
+      box.innerHTML = h;
+    }
+    function cancelLitImport() { litImport = null; const b = document.getElementById('lit-import-preview'); if (b) b.innerHTML = ''; }
+    function applyLitImport() {
+      const me = appData.currentUser; if (!me || me.role !== 'admin' || !litImport) return;
+      const mode = (document.querySelector('input[name="lit-import-mode"]:checked') || {}).value || 'merge';
+      if (mode === 'replace' && !confirm('⚠️ هيتمسح كل القداسات والتكليفات الحالية (' + (appData.liturgies || []).length + ' قداس) ويتحط اللي في الشيت. خد نسخة احتياطية قبلها. تكمل؟')) return;
+      if (mode === 'replace') { appData.liturgies = []; appData.liturgyOrgPlans = {}; litImport.items.forEach(i => { i.existingId = null; }); }
+      if (!appData.liturgyOrgPlans) appData.liturgyOrgPlans = {};
+      const empty = () => { const o = {}; PLAN_KEYS.forEach(k => { o[k] = ''; }); return o; };
+      let created = 0, updated = 0, base = Date.now();
+      litImport.items.forEach((it, idx) => {
+        let lit = it.existingId ? appData.liturgies.find(l => String(l.id) === String(it.existingId)) : null;
+        if (lit) {
+          updated++;
+          if (it.altar) lit.altar = it.altar; if (it.chorus) lit.chorus = it.chorus; if (it.time && !lit.time) lit.time = it.time;
+          const plan = appData.liturgyOrgPlans[lit.id] = Object.assign(empty(), appData.liturgyOrgPlans[lit.id] || {});
+          Object.keys(it.plan).forEach(k => { if (it.plan[k] || mode === 'replace') plan[k] = it.plan[k]; });
+        } else {
+          created++;
+          lit = { id: base + idx, date: it.date, altar: it.altar || 'غير محدد', chorus: it.chorus || (appData.choruses[0] || ''), time: it.time || '', done: false, count: 0 };
+          appData.liturgies.push(lit);
+          appData.liturgyOrgPlans[lit.id] = Object.assign(empty(), it.plan);
+        }
+      });
+      pushNotif({ title: '📅 تم تحديث جدول القداسات والتكليفات', body: 'اتضاف/اتحدّث ' + (created + updated) + ' قداس. راجع تكليفاتك.', target: 'all' });
+      litImport = null; document.getElementById('lit-import-preview').innerHTML = '';
+      alert('✅ تم تطبيق الشيت: ' + created + ' قداس جديد و ' + updated + ' اتحدّث.');
+      renderAllViews();
+    }
+
+    // ===== رفع شيت الألحان =====
+    async function onHymnSheetSelected(input) {
+      const box = document.getElementById('hymn-import-preview'), f = input.files && input.files[0]; if (!f) return;
+      box.innerHTML = '<div class="alert-info">⏳ بقرأ الملف...</div>';
+      try { const t = await readTableFile(f, 'لحن'); hymnImport = buildHymnImport(t.rows); renderHymnImportPreview(); }
+      catch (e) { hymnImport = null; box.innerHTML = '<div class="alert-error" style="display:block;">❌ ' + escBox(e.message || 'الملف مش مفهوم') + '</div>'; }
+      input.value = '';
+    }
+    function buildHymnImport(rows) {
+      const hm = mapHeaders(rows, HYMN_DEFS);
+      if (!hm || hm.m.name === undefined) throw new Error('مش لاقي عمود "اسم اللحن". اتأكد إن الصف الأول فيه العناوين (حمّل النموذج لو محتاج).');
+      const choruses = appData.choruses || [], items = [], warnings = [];
+      for (let r = hm.r + 1; r < rows.length; r++) {
+        const row = rows[r] || [], name = safeText(row[hm.m.name]); if (!name) continue;
+        const season = hm.m.season !== undefined ? safeText(row[hm.m.season]) : '';
+        const cRaw = hm.m.chorus !== undefined ? safeText(row[hm.m.chorus]) : '';
+        const chorus = findChorus(cRaw);
+        if (!chorus) { warnings.push('صف ' + (r + 1) + ': الخورس "' + cRaw + '" مش موجود - اتجاهل "' + name + '"'); continue; }
+        let hidden;
+        if (hm.m.visibility !== undefined && String(row[hm.m.visibility]).trim()) hidden = /مخف|لا|no|hidden|0/i.test(normName(row[hm.m.visibility]));
+        items.push({ row: r + 1, name, season: season || 'عام', chorus, hidden });
+      }
+      if (!items.length) throw new Error('مفيش ألحان صالحة في الملف.');
+      items.forEach(i => { i.existingId = ((appData.hymns || []).find(h => h.chorus === i.chorus && normName(h.name) === normName(i.name)) || {}).id || null; });
+      return { items, warnings, stats: { new: items.filter(i => !i.existingId).length, update: items.filter(i => i.existingId).length } };
+    }
+    function renderHymnImportPreview() {
+      const box = document.getElementById('hymn-import-preview'); if (!box || !hymnImport) return;
+      const { items, warnings, stats } = hymnImport;
+      let h = '<div class="alert-info" style="margin-bottom:10px;"><strong>معاينة الشيت:</strong> ' + items.length + ' لحن (🆕 ' + stats.new + ' جديد، ♻️ ' + stats.update + ' هيتحدّث)</div>';
+      h += '<div class="table-responsive"><table><thead><tr><th>اللحن</th><th>المناسبة</th><th>الخورس</th><th>الظهور</th></tr></thead><tbody>' + items.slice(0, 8).map(i => '<tr><td>' + escBox(i.name) + '</td><td>' + escBox(i.season) + '</td><td>' + escBox(i.chorus) + '</td><td>' + (i.hidden === undefined ? '—' : (i.hidden ? '🚫 مخفي' : '👁️ ظاهر')) + '</td></tr>').join('') + '</tbody></table></div>';
+      if (items.length > 8) h += '<p style="font-size:12px;color:var(--muted);">... و ' + (items.length - 8) + ' لحن تاني.</p>';
+      if (warnings.length) h += '<details style="margin:10px 0;"><summary style="cursor:pointer;color:#b45309;font-weight:700;">⚠️ تنبيهات (' + warnings.length + ')</summary><ul style="margin:8px 20px;font-size:13px;">' + warnings.slice(0, 20).map(w => '<li>' + escBox(w) + '</li>').join('') + '</ul></details>';
+      h += '<div style="margin:12px 0;"><label style="display:block;margin-bottom:6px;"><input type="radio" name="hymn-import-mode" value="merge" checked> <strong>إضافة وتحديث</strong> (الأسلم)</label><label style="display:block;"><input type="radio" name="hymn-import-mode" value="replace"> <strong>تبديل كامل بالشيت</strong>: يمسح كل الألحان الحالية ويحط اللي في الشيت بس.</label></div>';
+      h += '<div style="display:flex;gap:8px;flex-wrap:wrap;"><button type="button" class="btn-main" style="width:auto;" onclick="applyHymnImport()">✅ تطبيق الشيت</button><button type="button" class="btn-secondary" onclick="cancelHymnImport()">إلغاء</button></div>';
+      box.innerHTML = h;
+    }
+    function cancelHymnImport() { hymnImport = null; const b = document.getElementById('hymn-import-preview'); if (b) b.innerHTML = ''; }
+    function applyHymnImport() {
+      const me = appData.currentUser; if (!me || me.role !== 'admin' || !hymnImport) return;
+      const mode = (document.querySelector('input[name="hymn-import-mode"]:checked') || {}).value || 'merge';
+      if (mode === 'replace' && !confirm('⚠️ هيتمسح كل الألحان الحالية (' + (appData.hymns || []).length + ' لحن) ويتحط اللي في الشيت. تكمل؟')) return;
+      if (mode === 'replace') { appData.hymns = []; hymnImport.items.forEach(i => { i.existingId = null; }); }
+      let created = 0, updated = 0, base = Date.now();
+      hymnImport.items.forEach((it, idx) => {
+        const ex = it.existingId ? appData.hymns.find(h => String(h.id) === String(it.existingId)) : null;
+        if (ex) { updated++; ex.season = it.season; if (it.hidden !== undefined) ex.hidden = it.hidden; }
+        else { created++; const h = { id: base + idx, name: it.name, season: it.season, chorus: it.chorus }; if (it.hidden) h.hidden = true; appData.hymns.push(h); }
+      });
+      hymnImport = null; document.getElementById('hymn-import-preview').innerHTML = '';
+      alert('✅ تم تطبيق الشيت: ' + created + ' لحن جديد و ' + updated + ' اتحدّث.');
+      renderAllViews();
+    }
 
     // ===== تشغيل أولي: استرجاع البيانات والجلسة =====
     (function initPersistence() {
