@@ -1797,6 +1797,18 @@
       </div>
     </div>
   </div>
+
+  <div id="chorus-delete-modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:10003;align-items:center;justify-content:center;padding:12px;">
+    <div class="card" style="max-width:440px;width:100%;">
+      <div class="card-title" style="margin-bottom:8px;color:var(--danger);"><i class="fa-solid fa-trash"></i> مسح الخورس</div>
+      <p id="chorus-delete-info" style="margin-bottom:10px;line-height:1.9;"></p>
+      <div class="form-group" id="chorus-delete-target-group"><label>انقل الأعضاء والألحان والقداسات لخورس:</label><select id="chorus-delete-target"></select></div>
+      <div style="display:flex;gap:8px;">
+        <button type="button" class="btn-main" style="background:var(--danger);" onclick="confirmDeleteChorus()">مسح الخورس</button>
+        <button type="button" class="btn-secondary" onclick="closeChorusDelete()">إلغاء</button>
+      </div>
+    </div>
+  </div>
   <button id="cloud-fab" type="button" onclick="openCloudModal()" aria-label="المزامنة السحابية">☁️ <span data-cloud-status>غير مفعل</span></button>
   <button id="install-fab" type="button" onclick="installApp()" aria-label="تثبيت التطبيق">📲 <span>تثبيت كتطبيق</span></button>
   <div id="cloud-modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:10000;align-items:center;justify-content:center;padding:12px;">
@@ -3501,7 +3513,7 @@
         chips.innerHTML = appData.choruses.map(c => {
           const loc = appData.chorusLocations[c] || 'المذبح الرئيسي';
           return `
-            <div style="background: #ffffff; border: 1.5px solid var(--gold); border-radius: 12px; padding: 10px 14px; display: flex; align-items: center; justify-content: space-between; gap: 10px; box-shadow: 0 2px 8px rgba(0,0,0,0.05);">
+            <div style="background: #ffffff; border: 1.5px solid var(--gold); border-radius: 12px; padding: 10px 14px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; gap: 10px; box-shadow: 0 2px 8px rgba(0,0,0,0.05);">
               <div>
                 <strong style="color: var(--primary); font-size: 15px;"><i class="fa-solid fa-users"></i> ${c}</strong><br>
                 <span style="font-size: 12px; color: #0284c7; font-weight: 700;"><i class="fa-solid fa-location-dot"></i> مكان الحضور: ${loc}</span>
@@ -3509,6 +3521,8 @@
               <button style="padding: 4px 10px; font-size: 12px; background: #fef3c7; color: #b45309; border: 1px solid #d97706; border-radius: 6px; cursor: pointer; font-weight: 700;" onclick="setChorusLocation('${c}')">
                 <i class="fa-solid fa-pen-to-square"></i> تعديل المكان
               </button>
+              <button type="button" style="padding: 4px 10px; font-size: 12px; background:#e0f2fe; color:#0369a1; border:1px solid #0284c7; border-radius:6px; cursor:pointer;" onclick="renameChorus('${c}')"><i class="fa-solid fa-i-cursor"></i> تغيير الاسم</button>
+              <button type="button" style="padding: 4px 10px; font-size: 12px; background:#fee2e2; color:#b91c1c; border:1px solid #dc2626; border-radius:6px; cursor:pointer;" onclick="askDeleteChorus('${c}')"><i class="fa-solid fa-trash"></i> مسح</button>
             </div>
           `;
         }).join('');
@@ -5698,6 +5712,60 @@
       });
       hymnImport = null; document.getElementById('hymn-import-preview').innerHTML = '';
       alert('✅ تم تطبيق الشيت: ' + created + ' لحن جديد و ' + updated + ' اتحدّث.');
+      renderAllViews();
+    }
+
+
+    // ===== تغيير اسم الخورس أو مسحه (للمسؤول بس) =====
+    function moveChorusData(from, to, includeHistory) {
+      Object.values(appData.registeredUsers).forEach(u => { if (u.chorus === from) u.chorus = to; });
+      ['liturgies', 'hymns', 'apologies', 'accessRequests', 'meetings'].concat(includeHistory ? ['attendanceHistory'] : []).forEach(k => {
+        (appData[k] || []).forEach(x => { if (x && x.chorus === from) { x.chorus = to; if (k === 'attendanceHistory') x._id = x.date + '|' + to; } });
+      });
+      (appData.notifications || []).forEach(n => { if (n.toChorus === from) n.toChorus = to; });
+      if (appData.activeChorusFilter === from) appData.activeChorusFilter = to;
+      if (window.attHistFilter && window.attHistFilter.admin.chorus === from) window.attHistFilter.admin.chorus = includeHistory ? to : 'all';
+    }
+    function isAdminNow() { const me = appData.currentUser; return !!me && me.role === 'admin'; }
+    function renameChorus(old) {
+      if (!isAdminNow() || !appData.choruses.includes(old)) return;
+      const input = prompt('اكتب الاسم الجديد لـ ' + old + ':', old);
+      if (input === null) return;
+      const name = safeText(input);
+      if (!name) { alert('❌ الاسم فاضي.'); return; }
+      if (name === old) return;
+      if (normName(name) === 'الجميع' || appData.choruses.some(c => c !== old && normName(c) === normName(name))) { alert('❌ في خورس بنفس الاسم بالفعل (أو الاسم محجوز).'); return; }
+      appData.choruses = appData.choruses.map(c => c === old ? name : c);
+      if (appData.chorusLocations && Object.prototype.hasOwnProperty.call(appData.chorusLocations, old)) { appData.chorusLocations[name] = appData.chorusLocations[old]; delete appData.chorusLocations[old]; }
+      moveChorusData(old, name, true);
+      alert('✅ اتغير اسم "' + old + '" إلى "' + name + '" في كل مكان.');
+      renderAllViews();
+    }
+    let chorusToDelete = null;
+    function askDeleteChorus(name) {
+      if (!isAdminNow() || !appData.choruses.includes(name)) return;
+      if (appData.choruses.length < 2) { alert('❌ ماينفعش تمسح آخر خورس. ضيف خورس تاني الأول.'); return; }
+      chorusToDelete = name;
+      const members = Object.values(appData.registeredUsers).filter(u => u.chorus === name && u.role !== 'admin').length;
+      const hymns = (appData.hymns || []).filter(h => h.chorus === name).length, lits = (appData.liturgies || []).filter(l => l.chorus === name).length;
+      document.getElementById('chorus-delete-info').textContent = 'هتمسح "' + name + '". فيه ' + members + ' عضو و ' + hymns + ' لحن و ' + lits + ' قداس. سجل الحضور القديم هيفضل محفوظ باسمه.';
+      document.getElementById('chorus-delete-target').innerHTML = appData.choruses.filter(c => c !== name).map(c => '<option value="' + escH(c) + '">' + escH(c) + '</option>').join('');
+      document.getElementById('chorus-delete-target-group').style.display = (members + hymns + lits) ? 'block' : 'none';
+      document.getElementById('chorus-delete-modal').style.display = 'flex';
+    }
+    function closeChorusDelete() { chorusToDelete = null; document.getElementById('chorus-delete-modal').style.display = 'none'; }
+    function confirmDeleteChorus() {
+      const name = chorusToDelete;
+      if (!isAdminNow() || !name || !appData.choruses.includes(name)) { closeChorusDelete(); return; }
+      const target = document.getElementById('chorus-delete-target').value;
+      if (!target || target === name) return;
+      const moved = Object.values(appData.registeredUsers).filter(u => u.chorus === name && u.role !== 'admin');
+      moveChorusData(name, target, false);
+      appData.choruses = appData.choruses.filter(c => c !== name);
+      if (appData.chorusLocations) delete appData.chorusLocations[name];
+      moved.forEach((u, i) => pushNotif({ id: Date.now() + i, title: '🏷️ تم نقلك لخورس جديد', body: 'خورس "' + name + '" اتلغى، وبقيت في "' + target + '".', toPhone: u.phone, target: u.role === 'servant' ? 'servants' : 'deacons' }));
+      closeChorusDelete();
+      alert('✅ اتمسح "' + name + '"' + (moved.length ? ' واتنقل ' + moved.length + ' عضو إلى "' + target + '"' : '') + '.');
       renderAllViews();
     }
 
