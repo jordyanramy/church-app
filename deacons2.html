@@ -4281,7 +4281,7 @@
 
     function renderAttendanceHistory() {
       const archInp = document.getElementById('att-archive-date');
-      if (archInp && !archInp.value) archInp.value = todayISO();
+      if (archInp && !archInp.value) archInp.value = (appData.appMeta && appData.appMeta.attendanceDay) || lastChoirDayISO();
       ['admin', 'servant'].forEach(role => {
         const box = document.getElementById('att-hist-' + role);
         if (!box) return;
@@ -5773,11 +5773,24 @@
 
 
     // ===== إشعار وواتساب للغائبين =====
-    window.absentState = { date: 'today', chorus: 'all', msg: 'وحشتنا يا {الاسم} 🙏 ربنا يكون معاك، ومستنيينك المرة الجاية.' };
+    window.absentState = { date: 'auto', chorus: 'all', msg: 'وحشتنا يوم الجمعة يا {الاسم} 🙏 ربنا يكون معاك، ومستنيينك المرة الجاية.' };
+    const CHOIR_WEEKDAY = 5;   // الخورس يوم الجمعة (0 = الأحد)
+    function isChoirDay(iso) { return new Date(iso + 'T00:00:00Z').getUTCDay() === CHOIR_WEEKDAY; }
+    function lastChoirDayISO() {
+      const d = new Date(); d.setDate(d.getDate() - ((d.getDay() - CHOIR_WEEKDAY + 7) % 7));
+      return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+    }
+    // فيه حضور مفتوح لسه ماتأرشفش؟ (أو النهاردة جمعة)
+    function liveSessionDay() {
+      const m = appData.appMeta || {};
+      const anyIn = Object.values(appData.registeredUsers).some(u => u.role === 'deacon' && u.checkedIn);
+      return m.attendanceDay || (isChoirDay(todayISO()) || anyIn ? todayISO() : '');
+    }
     function absenteesList(role) {
       const me = appData.currentUser; if (!me) return [];
       const st = window.absentState, chorus = role === 'servant' ? me.chorus : st.chorus;
       const inChorus = c => chorus === 'all' || c === chorus;
+      if (st.date === 'none' || st.date === 'auto') return [];
       if (st.date === 'today') return Object.values(appData.registeredUsers).filter(u => u.role === 'deacon' && !u.checkedIn && inChorus(u.chorus));
       const out = [];
       (appData.attendanceHistory || []).filter(h => h.date === st.date && inChorus(h.chorus)).forEach(h => h.records.forEach(r => {
@@ -5795,17 +5808,19 @@
         if (document.activeElement && box.contains(document.activeElement) && document.activeElement.tagName === 'TEXTAREA') return;
         const st = window.absentState;
         const dates = [...new Set((appData.attendanceHistory || []).filter(h => role === 'admin' || h.chorus === me.chorus).map(h => h.date))].sort().reverse();
-        if (st.date !== 'today' && !dates.includes(st.date)) st.date = 'today';
+        const live = liveSessionDay();
+        if (st.date === 'auto' || (st.date === 'today' && !live) || (st.date !== 'today' && !dates.includes(st.date))) st.date = live ? 'today' : (dates.find(isChoirDay) || dates[0] || 'none');
         const list = absenteesList(role);
         const noneYet = st.date === 'today' && !Object.values(appData.registeredUsers).some(u => u.role === 'deacon' && u.checkedIn && (role === 'admin' || u.chorus === me.chorus));
         let h = '<div class="card"><div class="card-header"><div class="card-title"><i class="fa-solid fa-bullhorn"></i> إشعار للغائبين</div></div>';
-        h += '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;"><select style="max-width:280px" onchange="setAbsent(\'date\', this.value)"><option value="today">النهاردة (اللي ماتسجلش حضوره)</option>' +
+        h += '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;"><select style="max-width:280px" onchange="setAbsent(\'date\', this.value)">' + (live ? '<option value="today"' + (st.date === 'today' ? ' selected' : '') + '>' + escH(fmtDate(live)) + ' (اللي ماتسجلش حضوره)</option>' : '') + (!live && !dates.length ? '<option value="none">مفيش جمعة متسجلة لسه</option>' : '') +
           dates.map(d => '<option value="' + d + '"' + (st.date === d ? ' selected' : '') + '>' + escH(fmtDate(d)) + '</option>').join('') + '</select>';
         if (role === 'admin') h += '<select style="max-width:220px" onchange="setAbsent(\'chorus\', this.value)"><option value="all">كل الخورسات</option>' + appData.choruses.map(c => '<option value="' + escH(c) + '"' + (st.chorus === c ? ' selected' : '') + '>' + escH(c) + '</option>').join('') + '</select>';
         h += '</div>';
-        if (noneYet) h += '<div class="alert-info" style="margin-bottom:10px;">⚠️ لسه محدش اتسجل حضوره النهاردة، فالكل ظاهر كغايب. سجّل الحضور الأول.</div>';
+        if (noneYet) h += '<div class="alert-info" style="margin-bottom:10px;">⚠️ لسه محدش اتسجل حضوره، فالكل ظاهر كغايب. سجّل الحضور الأول.</div>';
         h += '<textarea rows="3" oninput="setAbsent(\'msg\', this.value)" style="margin-bottom:6px;">' + escH(st.msg) + '</textarea><p style="font-size:12px;color:var(--muted);margin-bottom:10px;">{الاسم} بيتبدل باسم كل شخص.</p>';
-        if (!list.length) h += '<div class="empty-msg">مفيش غايبين 🎉</div>';
+        if (st.date === 'none') h += '<div class="empty-msg">لسه مفيش حضور متسجل لأي جمعة. سجّل الحضور يوم الجمعة وهيظهر الغايبين هنا.</div>';
+        else if (!list.length) h += '<div class="empty-msg">مفيش غايبين 🎉</div>';
         else {
           h += '<button type="button" class="btn-main" style="width:auto;margin-bottom:10px;" onclick="notifyAbsentees(\'' + role + '\')">📣 إرسال إشعار للغائبين (' + list.length + ')</button>';
           h += '<details><summary style="cursor:pointer;font-weight:700;">أسماء الغايبين وواتساب</summary>' + list.map(u => '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--border);"><span>' + escH(u.name) + ' <small style="color:var(--muted);">' + escH(u.chorus || '') + '</small></span><button type="button" class="btn-secondary" style="background:#16a34a;padding:4px 12px;font-size:12px;" onclick="whatsappAbsent(\'' + escH(u.phone) + '\')">واتساب</button></div>').join('') + '</details>';
