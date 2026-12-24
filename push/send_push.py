@@ -75,9 +75,9 @@ def main():
                 if code in (404, 410):
                     delete(f'subs/{sk}'); removed += 1
                 else:
-                    failed += 1; remaining.append(sk); print('push failed', sk, code, str(e)[:120], file=sys.stderr)
+                    failed += 1; remaining.append(sk); print('push failed, status', code, file=sys.stderr)   # مفيش أرقام في السجل العام
             except Exception as e:
-                failed += 1; remaining.append(sk); print('push error', sk, str(e)[:120], file=sys.stderr)
+                failed += 1; remaining.append(sk); print('push error', type(e).__name__, file=sys.stderr)
         if remaining and tries + 1 < 6:      # فشل مؤقت: نعيد المحاولة في التشغيل الجاي للأجهزة دي بس
             put(f'pushed/{key}', {'t': now_ms, 'todo': remaining, 'tries': tries + 1})
         else:
@@ -88,4 +88,8 @@ def main():
     print(f'done: sent={sent} failed={failed} expired_subs_removed={removed}')
 
 if __name__ == '__main__':
-    main()
+    try:
+        main()
+    except Exception as e:      # السجلات عامة: نطبع نوع الخطأ بس، من غير روابط أو بيانات
+        print('error:', type(e).__name__, getattr(getattr(e, 'response', None), 'status_code', ''), file=sys.stderr)
+        sys.exit(1)
