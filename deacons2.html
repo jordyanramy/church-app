@@ -1083,6 +1083,13 @@
           </div>
         </div>
 
+        <div id="panel-admin-monthly-report" class="tab-panel">
+          <div class="card">
+            <div class="card-header"><div class="card-title"><i class="fa-solid fa-chart-column"></i> التقرير الشهري (أيام الجمعة)</div></div>
+            <div id="monthly-report-box"></div>
+          </div>
+        </div>
+
         <div id="panel-admin-liturgies" class="tab-panel">
           <div class="card" id="card-lit-sheet">
             <div class="card-header"><div class="card-title"><i class="fa-solid fa-file-excel"></i> شيت Excel للقداسات والتكليفات</div></div>
@@ -2099,6 +2106,7 @@
           { id: 'admin-chorus-stats', icon: 'fa-chart-pie', label: '📊 إحصائيات كل خورس', badge: 'مستقل', badgeClass: 'gold' },
           { id: 'admin-notifs', icon: 'fa-chart-line', label: '📊 إحصائيات العامة', badge: null },
           { id: 'admin-users-view', icon: 'fa-users-viewfinder', label: '👥 دليل ومراقبة المستخدمين', badge: onlineCount > 0 ? `${onlineCount} متصل` : null, badgeClass: 'green' },
+          { id: 'admin-monthly-report', icon: 'fa-chart-column', label: '📈 التقرير الشهري', badge: null },
           { id: 'admin-access-requests', icon: 'fa-user-check', label: '📥 طلبات الانضمام', badge: ((appData.accessRequests || []).filter(r => r.status === 'pending').length) || null, badgeClass: 'gold' },
           { id: 'admin-live-activity', icon: 'fa-satellite-dish', label: '📡 النشاط المباشر', badge: null },
           { id: 'admin-liturgy-org', icon: 'fa-sitemap', label: '⛪ تنظيم القداس والتكليفات', badge: null },
@@ -5848,6 +5856,68 @@
     (function wrapAbsent() {
       const _r8 = renderAllViews;
       renderAllViews = function () { _r8(); renderAbsentBoxes(); };
+    })();
+
+
+    // ===== التقرير الشهري (أيام الجمعة) =====
+    window.reportMonth = '';
+    const AR_MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
+    const monthLabel = m => AR_MONTHS[+m.slice(5, 7) - 1] + ' ' + m.slice(0, 4);
+    function reportMonths() { return [...new Set((appData.attendanceHistory || []).filter(h => isChoirDay(h.date)).map(h => h.date.slice(0, 7)))].sort().reverse(); }
+    function buildMonthlyReport(month) {
+      const sessions = (appData.attendanceHistory || []).filter(h => h.date.slice(0, 7) === month && isChoirDay(h.date)).sort((a, b) => a.date.localeCompare(b.date) || String(a.chorus).localeCompare(String(b.chorus), 'ar'));
+      const ch = {}, ppl = {};
+      sessions.forEach(h => {
+        const c = ch[h.chorus] = ch[h.chorus] || { chorus: h.chorus, days: new Set(), present: 0, total: 0 };
+        c.days.add(h.date);
+        (h.records || []).forEach(r => {
+          c.total++; if (r.present) c.present++;
+          const u = appData.registeredUsers[r.phone];
+          const p = ppl[r.phone] = ppl[r.phone] || { name: u ? u.name : r.name, chorus: h.chorus, present: 0, total: 0 };
+          p.total++; p.chorus = h.chorus; if (r.present) p.present++;
+        });
+      });
+      const pct = x => x.total ? Math.round(x.present / x.total * 100) : 0;
+      const choruses = Object.values(ch).map(c => ({ chorus: c.chorus, days: c.days.size, present: c.present, total: c.total, pct: pct(c) })).sort((a, b) => b.pct - a.pct);
+      const people = Object.values(ppl).map(p => Object.assign(p, { pct: pct(p) })).sort((a, b) => b.pct - a.pct || b.present - a.present || String(a.name).localeCompare(String(b.name), 'ar'));
+      return { month, sessions, choruses, people, fridays: new Set(sessions.map(h => h.date)).size };
+    }
+    function setReportMonth(m) { window.reportMonth = m; renderMonthlyReport(); }
+    function renderMonthlyReport() {
+      const box = document.getElementById('monthly-report-box'); if (!box) return;
+      const me = appData.currentUser;
+      if (!me || me.role !== 'admin') { box.innerHTML = ''; return; }
+      const months = reportMonths();
+      if (!months.length) { box.innerHTML = '<div class="empty-msg">لسه مفيش حضور متأرشف لأي جمعة. أرشف الحضور يوم الجمعة وهيظهر التقرير هنا.</div>'; return; }
+      if (!months.includes(window.reportMonth)) window.reportMonth = months[0];
+      const r = buildMonthlyReport(window.reportMonth);
+      const badge = v => '<span class="badge ' + (v >= 60 ? 'badge-done' : 'badge-absent') + '">' + v + '%</span>';
+      const top = r.people.filter(p => p.present > 0).slice(0, 10);
+      box.innerHTML = '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;"><select style="max-width:220px" onchange="setReportMonth(this.value)">' +
+        months.map(m => '<option value="' + m + '"' + (m === r.month ? ' selected' : '') + '>' + monthLabel(m) + '</option>').join('') +
+        '</select><button type="button" class="btn-secondary" onclick="exportMonthlyReport()">📤 تنزيل Excel</button></div>' +
+        '<p style="margin-bottom:10px;">عدد أيام الجمعة المسجلة: <strong>' + r.fridays + '</strong></p>' +
+        '<h4 style="color:var(--primary);margin-bottom:8px;">نسبة حضور كل خورس</h4><div class="table-responsive"><table><thead><tr><th>الخورس</th><th>الحضور</th><th>النسبة</th></tr></thead><tbody>' +
+        r.choruses.map(c => '<tr><td><strong>' + escH(c.chorus) + '</strong></td><td>' + c.present + ' من ' + c.total + '</td><td>' + badge(c.pct) + '</td></tr>').join('') + '</tbody></table></div>' +
+        '<h4 style="color:var(--primary);margin:16px 0 8px;">أكتر الملتزمين</h4>' + (top.length ? '<div class="table-responsive"><table><thead><tr><th>الاسم</th><th>الخورس</th><th>حضر</th><th>النسبة</th></tr></thead><tbody>' +
+        top.map(p => '<tr><td><strong>' + escH(p.name) + '</strong></td><td>' + escH(p.chorus) + '</td><td>' + p.present + ' من ' + p.total + '</td><td>' + badge(p.pct) + '</td></tr>').join('') + '</tbody></table></div>' : '<div class="empty-msg">مفيش حضور في الشهر ده.</div>');
+    }
+    function exportMonthlyReport() {
+      const me = appData.currentUser; if (!me || me.role !== 'admin' || !window.reportMonth) return;
+      const r = buildMonthlyReport(window.reportMonth);
+      const details = [['التاريخ', 'الخورس', 'الاسم', 'الحالة']];
+      r.sessions.forEach(h => (h.records || []).forEach(x => details.push([h.date, h.chorus, x.name, x.present ? 'حاضر' : 'غائب'])));
+      downloadXlsx('monthly-report-' + r.month + '.xlsx', [
+        { name: 'ملخص الخورسات', rows: [['الخورس', 'أيام الجمعة', 'مرات الحضور', 'الإجمالي', 'النسبة %']].concat(r.choruses.map(c => [c.chorus, c.days, c.present, c.total, c.pct])), widths: [24, 14, 14, 12, 10] },
+        { name: 'التزام الشمامسة', rows: [['الترتيب', 'الاسم', 'الخورس', 'حضر', 'غاب', 'النسبة %']].concat(r.people.map((p, i) => [i + 1, p.name, p.chorus, p.present, p.total - p.present, p.pct])), widths: [8, 28, 22, 8, 8, 10] },
+        { name: 'التفاصيل', rows: details, widths: [14, 22, 28, 10] }
+      ]);
+    }
+    (function wrapReport() {
+      const _r9 = renderAllViews;
+      renderAllViews = function () { _r9(); renderMonthlyReport(); };
+      const _o9 = openTabPanel;
+      openTabPanel = function (id) { _o9(id); if (id === 'admin-monthly-report') renderMonthlyReport(); };
     })();
 
     // ===== تشغيل أولي: استرجاع البيانات والجلسة =====
